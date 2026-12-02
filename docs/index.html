@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>magic-mouse-driver: Magic Mouse di Linux, terasa seperti di macOS</title>
+<meta name="description" content="Driver userspace untuk Apple Magic Mouse di Linux: scroll halus dengan momentum, swipe dua jari untuk pindah workspace, dan penolakan sentuhan palsu. Hanya Python bawaan, tanpa modul kernel.">
+<link rel="canonical" href="https://xfrends.github.io/magic-mouse-driver/">
+<link rel="alternate" hreflang="id" href="https://xfrends.github.io/magic-mouse-driver/">
+<link rel="alternate" hreflang="en" href="https://xfrends.github.io/magic-mouse-driver/en/">
+<link rel="alternate" hreflang="x-default" href="https://xfrends.github.io/magic-mouse-driver/">
+<meta property="og:title" content="magic-mouse-driver">
+<meta property="og:description" content="Driver userspace untuk Apple Magic Mouse di Linux: scroll halus dengan momentum, swipe dua jari untuk pindah workspace, dan penolakan sentuhan palsu. Hanya Python bawaan, tanpa modul kernel.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="id_ID">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>magic-mouse-driver</a>
+    <nav>
+      <a href="#features">Fitur</a>
+      <a href="#how">Cara kerja</a>
+      <a href="#install">Pasang</a>
+      <a href="#config">Konfigurasi</a>
+      <span class="lang" role="group" aria-label="Pilih bahasa"><span aria-current="true">ID</span><a class="lang-link" href="en/" lang="en" hreflang="en">EN</a></span>
+      <a class="btn" href="https://github.com/xfrends/magic-mouse-driver">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero wrap">
+    <span class="eyebrow">Open source · driver userspace untuk Linux</span>
+    <h1>Magic Mouse di Linux,<br>terasa seperti di macOS.</h1>
+    <p class="lead">Scroll halus dengan akselerasi dan momentum, swipe dua jari untuk pindah workspace, dan sentuhan palsu yang diabaikan. Satu file Python, tanpa modul kernel.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/xfrends/magic-mouse-driver">Lihat di GitHub</a>
+      <a class="btn ghost" href="#install">Cara pasang</a>
+    </div>
+    <ul class="facts">
+      <li>Hanya Python bawaan</li>
+      <li>Tanpa modul kernel</li>
+      <li>Berjalan tanpa root</li>
+      <li>Magic Mouse 1, 2, dan USB-C</li>
+    </ul>
+    <div class="gestures" id="features">
+      <div><svg viewBox="0 0 320 190" role="img" aria-label="Satu jari di permukaan mouse dengan panah ke empat arah"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><path class="m-arrow" d="M160 62 V32 M153 41 L160 32 L167 41"/><path class="m-arrow" d="M160 98 V128 M153 119 L160 128 L167 119"/><path class="m-arrow" d="M142 80 H124 M133 73 L124 80 L133 87"/><path class="m-arrow" d="M178 80 H196 M187 73 L196 80 L187 87"/><path class="m-trail" d="M160 140 V165"/><circle class="m-dot" cx="160" cy="80" r="11"/></svg><h3>Scroll halus dengan momentum</h3><p>Scroll satu jari, vertikal dan horizontal, dengan akselerasi. Konten tetap meluncur setelah jari diangkat; sentuh lagi untuk berhenti.</p></div>
+      <div><svg viewBox="0 0 320 190" role="img" aria-label="Dua jari bergeser ke kanan di permukaan mouse"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><circle class="m-ghost" cx="138" cy="70" r="11"/><circle class="m-ghost" cx="138" cy="100" r="11"/><path class="m-arrow" d="M152 70 H170"/><path class="m-arrow" d="M152 100 H170"/><circle class="m-dot" cx="184" cy="70" r="11"/><circle class="m-dot" cx="184" cy="100" r="11"/><path class="m-arrow" d="M228 85 H268 M259 78 L268 85 L259 92"/></svg><h3>Swipe dua jari</h3><p>Geser dua jari ke kiri atau kanan untuk pindah workspace, seperti tiga jari di touchpad. Shortcut yang dikirim bisa diganti.</p></div>
+      <div><svg viewBox="0 0 320 190" role="img" aria-label="Jari di tengah mouse aktif, sentuhan di kedua sisi diabaikan"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><rect class="m-zone" x="130" y="22" width="62" height="146" rx="30"/><circle class="m-dot" cx="160" cy="70" r="11"/><circle class="m-ghost" cx="117" cy="110" r="10"/><circle class="m-ghost" cx="203" cy="118" r="10"/><path class="m-no" d="M78 102 l16 16 M94 102 l-16 16"/><path class="m-no" d="M226 110 l16 16 M242 110 l-16 16"/></svg><h3>Sentuhan palsu diabaikan</h3><p>Genggaman di sisi mouse, jari yang diam, dan sentuhan saat klik atau drag tidak terbaca sebagai scroll.</p></div>
+    </div>
+  </div>
+
+  <section id="how" class="soft">
+    <div class="wrap">
+      <h2>Cara kerja</h2>
+      <p class="sub">Modul kernel <code>hid-magicmouse</code> mengekspos data sentuhan mentah permukaan mouse, tetapi scroll bawaannya kasar dan tanpa momentum. Driver ini duduk di antaranya.</p>
+      <ol class="pipe">
+        <li><b>Magic Mouse</b>Bluetooth</li>
+        <li><b>hid-magicmouse</b>modul kernel</li>
+        <li><b>/dev/input/eventN</b>di-grab</li>
+        <li class="me"><b>magicmouse_driver.py</b>menghitung scroll dan swipe</li>
+        <li><b>/dev/uinput</b>mouse dan keyboard virtual</li>
+        <li><b>libinput / GNOME</b>desktop</li>
+      </ol>
+      <ol class="points">
+        <li>Meng-<i>grab</i> device asli, sehingga desktop tidak lagi melihat scroll kernel.</li>
+        <li>Meneruskan gerakan pointer dan klik apa adanya.</li>
+        <li>Menghitung scroll dari posisi jari dan mengirimnya sebagai <i>high-resolution wheel event</i> (1 unit = 1/120 notch).</li>
+        <li>Mengirim kombinasi tombol lewat keyboard virtual saat swipe dua jari.</li>
+      </ol>
+      <p class="need">Jika driver berhenti atau crash, grab otomatis lepas dan mouse kembali memakai driver kernel. Saat mouse tidur atau terputus, driver menunggu dan menyambung lagi sendiri.</p>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Pasang</h2>
+      <p class="sub">Diuji pada Ubuntu 24.04 (GNOME 46, Wayland) dengan Magic Mouse 2 lewat Bluetooth. Butuh Python 3.11 atau lebih baru dan mouse yang sudah di-pair.</p>
+      <div class="install">
+        <div><h3>Beri izin akses device (sekali saja)</h3><p>Driver membaca <code>/dev/input/event*</code> dan menulis ke <code>/dev/uinput</code>. Setelah perintah ini, logout lalu login lagi.</p>
+<pre>sudo usermod -aG input "$USER"
+echo 'KERNEL=="uinput", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-uinput.rules
+sudo udevadm control --reload &amp;&amp; sudo udevadm trigger /dev/uinput</pre></div>
+        <div><h3>Pasang sebagai service</h3><p>Skrip ini memasang <i>systemd user service</i>, menyalakannya sekarang dan setiap login, serta menyalin config default. Jangan pindahkan foldernya setelah itu.</p>
+<pre>git clone https://github.com/xfrends/magic-mouse-driver.git
+cd magic-mouse-driver
+./install.sh</pre></div>
+        <div><h3>Periksa</h3><p>Service harus <code>active</code>, dan log menampilkan device yang dipakai.</p>
+<pre>systemctl --user is-active magic-mouse-driver
+journalctl --user -u magic-mouse-driver -n 5</pre></div>
+      </div>
+      <p class="need">Arah scroll mengikuti <b>Natural Scrolling</b> di pengaturan mouse GNOME. Untuk melepas driver, jalankan <code>./uninstall.sh</code>; mouse langsung kembali memakai driver kernel. Panduan lengkap dan troubleshooting ada di <a href="https://github.com/xfrends/magic-mouse-driver#readme">README</a>.</p>
+    </div>
+  </section>
+
+  <section id="config" class="soft">
+    <div class="wrap">
+      <h2>Konfigurasi</h2>
+      <p class="sub">Edit <code>~/.config/magic-mouse-driver/config.toml</code>, lalu jalankan <code>systemctl --user reload magic-mouse-driver</code>. Yang paling sering diubah:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Opsi</th><th>Efek</th></tr></thead>
+        <tbody>
+          <tr><td><code>speed</code></td><td>Kecepatan dasar scroll</td></tr>
+          <tr><td><code>acceleration</code> <code>max_acceleration</code></td><td>Seberapa agresif gerakan cepat dilipatgandakan</td></tr>
+          <tr><td><code>inertia_time</code></td><td>Lama luncuran momentum (0.2 pendek, 0.5 panjang)</td></tr>
+          <tr><td><code>inertia = false</code></td><td>Mematikan momentum</td></tr>
+          <tr><td><code>invert_x</code> <code>invert_y</code></td><td>Membalik arah per sumbu</td></tr>
+          <tr><td><code>swipe_left</code> <code>swipe_right</code></td><td>Kombinasi tombol yang dikirim saat swipe dua jari</td></tr>
+          <tr><td><code>swipe_distance</code></td><td>Kepekaan swipe (lebih kecil berarti lebih peka)</td></tr>
+          <tr><td><code>zone_left</code> <code>zone_right</code></td><td>Area permukaan yang boleh memulai scroll; di luar itu dianggap genggaman</td></tr>
+        </tbody>
+      </table></div>
+      <p class="need">Aksi swipe default adalah shortcut workspace GNOME (<code>super+pagedown</code> dan <code>super+pageup</code>). Semua opsi ada di <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/config.example.toml">config.example.toml</a>.</p>
+    </div>
+  </section>
+
+  <section id="limits">
+    <div class="wrap">
+      <h2>Batasan</h2>
+      <ul class="limits">
+        <li>Kehalusan akhir bergantung aplikasi: yang mendukung high-resolution wheel (GTK4, Firefox, Chromium/Electron di Wayland) terasa halus; aplikasi lama hanya menerima notch utuh.</li>
+        <li>Laju laporan Bluetooth mouse sekitar 90 Hz; itu batas hardware untuk gerakan pointer.</li>
+        <li>Swipe mengirim shortcut sekali per gesture; animasinya tidak mengikuti jari 1:1 seperti di touchpad.</li>
+        <li>Awal scroll horizontal ditahan sekitar 80 ms untuk membedakannya dari swipe.</li>
+        <li>Gesture lain (smart zoom, double-tap Mission Control) belum ada.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>magic-mouse-driver oleh <a href="https://frendi.web.id">Frendi Triarista</a></span>
+    <span>Open source dengan <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/LICENSE">lisensi Apache 2.0</a>. Fork wajib mempertahankan kredit di <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/NOTICE">NOTICE</a>.</span>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -14,6 +14,9 @@ macOS:
 Tanpa dependensi (hanya Python bawaan), tanpa modul kernel, tanpa root.
 Diuji pada Ubuntu 24.04 (GNOME 46, Wayland) dengan Magic Mouse 2 via Bluetooth.
 
+Situs: <https://xfrends.github.io/magic-mouse-driver/>
+([English](https://xfrends.github.io/magic-mouse-driver/en/))
+
 ## Setup
 
 ### 1. Prasyarat
@@ -197,3 +200,16 @@ diuji dengan data sentuhan sintetis.
   1:1 seperti di touchpad.
 - Awal scroll horizontal ditahan ~80 ms untuk membedakannya dari swipe.
 - Gesture lain (smart zoom, double-tap Mission Control) belum ada.
+
+## Lisensi
+
+Open source dengan [Apache License 2.0](LICENSE): bebas dipakai, diubah, di-fork, dan
+didistribusikan ulang, termasuk untuk keperluan komersial.
+
+**Kredit wajib disertakan.** Jika kamu mem-fork proyek ini atau membangunnya ulang dengan nama atau
+branding baru, kamu harus mempertahankan atribusi di [NOTICE](NOTICE) dan menampilkannya di versimu
+(file NOTICE, README/dokumentasi, atau layar "About"/kredit), misalnya:
+
+> Based on magic-mouse-driver by Frendi Triarista (https://frendi.web.id)
+
+Copyright 2026 Frendi Triarista ([frendi.web.id](https://frendi.web.id)).
