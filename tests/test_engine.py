@@ -1,0 +1,241 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import magicmouse_driver as mm
+from magicmouse_driver import Config, ScrollEngine
+
+DT = 0.011  # Bluetooth report interval
+
+
+class Sim:
+    """Feeds synthetic touch frames into an engine."""
+
+    def __init__(self, cfg=None):
+        self.engine = ScrollEngine(cfg or Config())
+        self.t = 100.0
+        self.v = self.h = 0.0
+
+    def frame(self):
+        self.t += DT
+        v, h = self.engine.frame(self.t)
+        self.v += v
+        self.h += h
+        return v, h
+
+    def down(self, slot, x, y):
+        e = self.engine
+        e.abs_event(mm.ABS_MT_SLOT, slot)
+        e.abs_event(mm.ABS_MT_TRACKING_ID, slot + 1)
+        e.abs_event(mm.ABS_MT_POSITION_X, x)
+        e.abs_event(mm.ABS_MT_POSITION_Y, y)
+        return self.frame()
+
+    def move(self, slot, x, y):
+        e = self.engine
+        e.abs_event(mm.ABS_MT_SLOT, slot)
+        e.abs_event(mm.ABS_MT_POSITION_X, x)
+        e.abs_event(mm.ABS_MT_POSITION_Y, y)
+        return self.frame()
+
+    def up(self, slot):
+        e = self.engine
+        e.abs_event(mm.ABS_MT_SLOT, slot)
+        e.abs_event(mm.ABS_MT_TRACKING_ID, -1)
+        return self.frame()
+
+    def swipe(self, slot, x, y, dx, dy, frames):
+        self.down(slot, x, y)
+        for _ in range(5):  # finger lands, then starts moving
+            self.move(slot, x, y)
+        for _ in range(frames):
+            x += dx
+            y += dy
+            self.move(slot, x, y)
+        return x, y
+
+    def glide(self):
+        total_v = total_h = 0.0
+        ticks = 0
+        while self.engine.inertia is not None:
+            self.t += 1 / 120
+            v, h = self.engine.tick(self.t)
+            total_v += v
+            total_h += h
+            ticks += 1
+            assert ticks < 5000, "inertia never stopped"
+        return total_v, total_h
+
+
+class EngineTest(unittest.TestCase):
+    def test_finger_up_scrolls_wheel_up_only(self):
+        s = Sim()
+        s.swipe(0, 0, 500, 0, -15, 20)  # y decreases = finger moves away from user
+        self.assertGreater(s.v, 100)
+        self.assertEqual(s.h, 0)
+
+    def test_horizontal(self):
+        s = Sim()
+        s.swipe(0, 0, 0, 15, 0, 20)
+        self.assertGreater(s.h, 100)
+        self.assertEqual(s.v, 0)
+
+    def test_axis_lock_drops_small_cross_motion(self):
+        s = Sim()
+        s.swipe(0, 0, 500, 2, -15, 30)
+        self.assertEqual(s.h, 0)
+        self.assertGreater(s.v, 0)
+
+    def test_diagonal_is_free(self):
+        s = Sim()
+        s.swipe(0, 0, 500, 12, -12, 30)
+        self.assertGreater(s.v, 0)
+        self.assertGreater(s.h, 0)
+
+    def test_resting_finger_does_not_scroll(self):
+        s = Sim()
+        s.down(0, 0, 0)
+        for i in range(300):  # slow drift, 1 unit per frame, never 20 units in 250 ms
+            s.move(0, 0, -(i // 3))
+        self.assertEqual((s.v, s.h), (0, 0))
+
+    def test_button_held_blocks_scroll_and_inertia(self):
+        s = Sim()
+        s.engine.set_buttons_down(True)
+        s.swipe(0, 0, 500, 0, -30, 20)
+        s.up(0)
+        self.assertEqual((s.v, s.h), (0, 0))
+        self.assertIsNone(s.engine.inertia)
+
+    def test_flick_glides_and_stops(self):
+        s = Sim()
+        s.swipe(0, 0, 500, 0, -40, 10)
+        s.up(0)
+        self.assertIsNotNone(s.engine.inertia)
+        v, h = s.glide()
+        self.assertGreater(v, 200)
+        self.assertEqual(h, 0)
+
+    def test_pause_before_lift_means_no_glide(self):
+        s = Sim()
+        x, y = s.swipe(0, 0, 500, 0, -40, 10)
+        for _ in range(20):
+            s.move(0, x, y)
+        s.up(0)
+        self.assertIsNone(s.engine.inertia)
+
+    def test_touch_stops_glide(self):
+        s = Sim()
+        s.swipe(0, 0, 500, 0, -40, 10)
+        s.up(0)
+        self.assertIsNotNone(s.engine.inertia)
+        s.down(1, 100, 100)
+        self.assertIsNone(s.engine.inertia)
+
+    def test_acceleration(self):
+        slow, fast = Sim(), Sim()
+        slow.swipe(0, 0, 2000, 0, -3, 100)   # 300 units of travel, slowly
+        fast.swipe(0, 0, 2000, 0, -60, 5)    # 300 units of travel, fast
+        self.assertGreater(fast.v, slow.v * 1.5)
+
+    def test_side_grip_never_scrolls(self):
+        for x in (-700, 1050):
+            s = Sim()
+            s.swipe(0, x, 500, 0, -30, 20)
+            s.up(0)
+            self.assertEqual((s.v, s.h), (0, 0))
+            self.assertIsNone(s.engine.inertia)
+
+    def test_moving_mouse_blocks_scroll_start(self):
+        s = Sim()
+        for _ in range(10):  # mouse is already travelling when the finger lands
+            s.engine.pointer_motion(6)
+            s.frame()
+        s.down(0, 0, 500)
+        y = 500
+        for _ in range(30):
+            s.engine.pointer_motion(6)
+            y -= 15
+            s.move(0, 0, y)
+        self.assertEqual((s.v, s.h), (0, 0))
+
+    def test_touch_that_slides_on_landing_is_ignored_at_first(self):
+        s = Sim()
+        s.down(0, 0, 500)
+        s.move(0, 0, 440)
+        s.move(0, 0, 380)
+        self.assertEqual((s.v, s.h), (0, 0))
+
+    def two_finger(self, dx, dy, frames, xs=(-100, 300)):
+        s = Sim()
+        s.down(0, xs[0], 0)
+        s.down(1, xs[1], 0)
+        for _ in range(5):
+            s.frame()
+        fired = []
+        for i in range(1, frames + 1):
+            e = s.engine
+            for slot, x0 in enumerate(xs):
+                e.abs_event(mm.ABS_MT_SLOT, slot)
+                e.abs_event(mm.ABS_MT_POSITION_X, x0 + dx * i)
+                e.abs_event(mm.ABS_MT_POSITION_Y, dy * i)
+            s.frame()
+            if e.swipe:
+                fired.append(e.swipe)
+                e.swipe = None
+        return s, fired
+
+    def test_two_finger_swipe_fires_once_without_scrolling(self):
+        s, fired = self.two_finger(-30, 2, 30)
+        self.assertEqual(fired, ["left"])
+        self.assertEqual((s.v, s.h), (0, 0))
+        s.up(0)
+        s.up(1)
+        self.assertIsNone(s.engine.inertia)
+        _, fired = self.two_finger(30, 0, 30)
+        self.assertEqual(fired, ["right"])
+
+    def test_swipe_with_one_finger_starting_on_the_edge(self):
+        s, fired = self.two_finger(-35, 3, 25, xs=(100, 1150))
+        self.assertEqual(fired, ["left"])
+        self.assertLess(abs(s.h), 30)
+
+    def test_two_finger_vertical_still_scrolls(self):
+        s, fired = self.two_finger(0, -15, 20)
+        self.assertEqual(fired, [])
+        self.assertGreater(s.v, 100)
+
+    def test_one_finger_horizontal_with_resting_finger_scrolls(self):
+        s = Sim()
+        s.down(1, 300, 0)
+        s.swipe(0, -100, 0, 15, 0, 30)
+        self.assertIsNone(s.engine.swipe)
+        self.assertGreater(s.h, 100)
+
+    def test_invert(self):
+        s = Sim(Config(invert_y=True, invert_x=True))
+        s.swipe(0, 0, 500, 0, -15, 20)
+        self.assertLess(s.v, 0)
+
+
+class OutputTest(unittest.TestCase):
+    def test_hi_res_accumulates_into_notches(self):
+        out = mm.VirtualMouse.__new__(mm.VirtualMouse)
+        out._buf = bytearray()
+        out._rem = [0.0, 0.0]
+        out._notch = [0, 0]
+        events = []
+        out.emit = lambda typ, code, value: events.append((code, value))
+        for _ in range(100):
+            out.scroll(2.5, -2.5)
+        hi_v = sum(v for c, v in events if c == mm.REL_WHEEL_HI_RES)
+        lo_v = sum(v for c, v in events if c == mm.REL_WHEEL)
+        hi_h = sum(v for c, v in events if c == mm.REL_HWHEEL_HI_RES)
+        lo_h = sum(v for c, v in events if c == mm.REL_HWHEEL)
+        self.assertEqual((hi_v, lo_v, hi_h, lo_h), (250, 2, -250, -2))
+
+
+if __name__ == "__main__":
+    unittest.main()

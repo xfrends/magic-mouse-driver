@@ -1,0 +1,56 @@
+# magic-mouse-driver — semua nilai di bawah adalah default.
+# Terapkan perubahan dengan: systemctl --user reload magic-mouse-driver
+#
+# "unit" = koordinat sentuh mentah permukaan mouse (~37 unit per mm).
+# Output scroll memakai hi-res wheel unit: 120 = satu notch roda mouse biasa.
+
+# --- Kecepatan ---------------------------------------------------------------
+speed = 0.5              # hi-res unit per unit gerakan jari
+horizontal_speed = 1.0   # pengali tambahan untuk scroll horizontal
+invert_x = false
+invert_y = false         # arah utama diatur lewat "Natural Scrolling" di GNOME
+
+# --- Akselerasi --------------------------------------------------------------
+acceleration = 1.0       # 0 = tanpa akselerasi
+accel_threshold = 400.0  # kecepatan jari (unit/detik) mulai dipercepat
+accel_scale = 1500.0     # tiap tambahan kecepatan sebesar ini menambah gain 1x
+max_acceleration = 3.5   # batas pengali
+
+# --- Momentum (inertia) ------------------------------------------------------
+inertia = true
+inertia_time = 0.35            # detik; makin besar makin lama meluncur
+inertia_min_velocity = 400.0   # kecepatan minimal (hi-res unit/detik) agar meluncur
+inertia_max_velocity = 8000.0
+inertia_stop_velocity = 30.0
+inertia_rate = 120.0           # Hz
+velocity_window = 0.04         # detik gerakan terakhir yang diukur sebagai flick
+lift_timeout = 0.06            # jari diam lebih lama dari ini sebelum diangkat = tanpa momentum
+
+# --- Deteksi gesture ---------------------------------------------------------
+start_threshold = 20.0   # jarak gerak jari sebelum scroll dimulai
+rest_reanchor = 0.25     # detik; pergeseran pelan jari yang diam diabaikan
+touch_min_age = 0.04     # detik; sentuhan yang lebih muda tidak bisa memulai scroll
+motion_block = 25.0      # gerakan pointer (count, jendela ~80 ms) yang memblokir awal scroll
+
+# Sentuhan yang mendarat di luar zona ini (koordinat x; tengah ~80, rentang
+# sekitar -1100..1300) dianggap jempol/jari manis yang menggenggam sisi mouse
+# dan tidak pernah men-scroll. Perlebar jika scroll di dekat tepi tidak terbaca.
+zone_left = -600.0
+zone_right = 950.0
+
+axis_lock = true
+axis_lock_distance = 50.0   # jarak gerak untuk menentukan sumbu
+axis_lock_ratio = 1.4       # rasio dominan; di bawah ini dianggap diagonal (bebas)
+axis_unlock_distance = 80.0
+
+# --- Swipe dua jari (pindah workspace) ---------------------------------------
+# Geser DUA jari ke kiri/kanan bersamaan. Aksinya berupa kombinasi tombol;
+# default-nya shortcut pindah workspace GNOME. Nama tombol: super, ctrl, alt,
+# shift, pageup, pagedown, left, right, up, down, tab, huruf/angka, f1..f12.
+swipe = true
+swipe_distance = 250.0         # jarak (unit) yang harus ditempuh kedua jari
+swipe_left = "super+pagedown"  # jari ke kiri  -> workspace di kanan (seperti touchpad)
+swipe_right = "super+pageup"   # jari ke kanan -> workspace di kiri
+
+# --- Device ------------------------------------------------------------------
+device = ""              # paksa node tertentu, mis. "/dev/input/event18"; kosong = auto
