@@ -14,6 +14,8 @@ Pointer motion and buttons are forwarded untouched. Pure stdlib, no root
 needed as long as the user may read /dev/input/event* and write /dev/uinput.
 """
 
+__version__ = "0.2.0"
+
 import argparse
 import errno
 import fcntl
@@ -151,6 +153,80 @@ def load_config(path):
             continue
         setattr(cfg, key, value)
     return cfg
+
+
+def format_value(value):
+    """A Config value as a TOML literal."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return repr(round(value, 6))
+    s = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + "".join(c if c >= " " else f"\\u{ord(c):04x}" for c in s) + '"'
+
+
+def _split_comment(rest):
+    """Split 'value   # comment' at the first '#' outside a string."""
+    quote = None
+    escaped = False
+    for i, c in enumerate(rest):
+        if quote:
+            if escaped:
+                escaped = False
+            elif c == "\\" and quote == '"':
+                escaped = True
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == "#":
+            return rest[:i], rest[i:]
+    return rest, ""
+
+
+def render_config(text, cfg):
+    """Rewrite the values of an existing config.toml text to match cfg.
+
+    Comments, ordering and layout are kept; keys missing from the text are
+    appended at the end, and unknown keys are left alone.
+    """
+    values = {f.name: getattr(cfg, f.name) for f in fields(Config)}
+    seen = set()
+    out = []
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        key, sep, rest = stripped.partition("=")
+        key = key.strip()
+        if sep and key in values and not stripped.startswith("#"):
+            seen.add(key)
+            value, comment = _split_comment(rest)
+            head = line[: len(line) - len(stripped)] + stripped[: stripped.index("=") + 1]
+            head += rest[: len(rest) - len(rest.lstrip())] + format_value(values[key])
+            if comment:
+                column = len(line) - len(comment)
+                head = head.ljust(column - 1) + " " + comment
+            line = head
+        out.append(line)
+    missing = [k for k in values if k not in seen]
+    if missing:
+        if out and out[-1].strip():
+            out.append("")
+        out.extend(f"{k} = {format_value(values[k])}" for k in missing)
+    return "\n".join(out) + "\n"
+
+
+def save_config(path, cfg, template=None):
+    """Write cfg to path, keeping the existing file's comments (or template's)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = template or ""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(render_config(text, cfg))
+    os.replace(tmp, path)
 
 
 # --- scroll engine (pure logic, no I/O) --------------------------------------
@@ -697,6 +773,7 @@ class Driver:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("-c", "--config", default=DEFAULT_CONFIG, help="config file (default: %(default)s)")
     parser.add_argument("--debug", action="store_true", help="log scroll output next to the kernel's own")
     parser.add_argument("--dry-run", action="store_true",

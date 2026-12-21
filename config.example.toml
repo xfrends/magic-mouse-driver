@@ -1,5 +1,6 @@
 # magic-mouse-driver — semua nilai di bawah adalah default.
-# Terapkan perubahan dengan: systemctl --user reload magic-mouse-driver
+# Ubah lewat aplikasi "Magic Mouse", atau edit file ini lalu terapkan dengan:
+#   systemctl --user reload magic-mouse-driver
 #
 # "unit" = koordinat sentuh mentah permukaan mouse (~37 unit per mm).
 # Output scroll memakai hi-res wheel unit: 120 = satu notch roda mouse biasa.

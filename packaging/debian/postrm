@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    systemctl --global disable magic-mouse-driver.service >/dev/null 2>&1 || true
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules || true
+    fi
+    # Running user instances stop at logout; the mouse then falls back to the
+    # kernel driver. Per-user config in ~/.config/magic-mouse-driver is kept.
+fi
+
+exit 0

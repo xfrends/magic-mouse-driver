@@ -11,13 +11,44 @@ macOS:
 - **Penolakan sentuhan palsu** — genggaman di sisi mouse, jari yang diam, dan
   sentuhan saat klik/drag tidak terbaca sebagai scroll.
 
-Tanpa dependensi (hanya Python bawaan), tanpa modul kernel, tanpa root.
-Diuji pada Ubuntu 24.04 (GNOME 46, Wayland) dengan Magic Mouse 2 via Bluetooth.
+Driver-nya tanpa dependensi (hanya Python bawaan), tanpa modul kernel, tanpa
+root. Ada aplikasi **Magic Mouse** (GTK 4 / libadwaita) untuk mengatur semua
+opsi tanpa mengedit file. Diuji pada Ubuntu 24.04 (GNOME 46, Wayland) dengan
+Magic Mouse 2 via Bluetooth; paket .deb juga diuji terpasang di Debian 12.
 
 Situs: <https://xfrends.github.io/magic-mouse-driver/>
 ([English](https://xfrends.github.io/magic-mouse-driver/en/))
 
-## Setup
+## Pasang dengan .deb (Ubuntu & Debian)
+
+Cara paling mudah. Unduh `magic-mouse-driver_<versi>_all.deb` dari halaman
+[Releases](https://github.com/xfrends/magic-mouse-driver/releases), lalu:
+
+```bash
+sudo apt install ./magic-mouse-driver_*_all.deb
+systemctl --user daemon-reload && systemctl --user start magic-mouse-driver
+```
+
+Paket ini:
+
+- memasang driver di `/usr/lib/magic-mouse-driver/` dan menyalakan *systemd
+  user service* untuk setiap user saat login,
+- memasang udev rule yang memberi user yang sedang login akses ke
+  `/dev/uinput` dan ke Magic Mouse — **tidak perlu grup `input` dan tidak perlu
+  logout**,
+- menambahkan aplikasi **Magic Mouse** ke menu aplikasi.
+
+Butuh Ubuntu 24.04+ atau Debian 12+ (Python 3.11, libadwaita 1.2). Jika
+sebelumnya memasang dari source, jalankan `./uninstall.sh` dari folder itu dulu:
+unit di `~/.config/systemd/user` menimpa unit dari paket.
+
+Hapus dengan `sudo apt remove magic-mouse-driver`; config di
+`~/.config/magic-mouse-driver/` dibiarkan.
+
+Membuat paketnya sendiri dari source: `./packaging/build-deb.sh` (hasilnya di
+`dist/`).
+
+## Pasang dari source
 
 ### 1. Prasyarat
 
@@ -64,7 +95,9 @@ cd magic-mouse-driver
   `./install.sh` lagi),
 - menyalakannya sekarang dan otomatis setiap login,
 - menyalin config default ke `~/.config/magic-mouse-driver/config.toml`
-  (config yang sudah ada tidak ditimpa).
+  (config yang sudah ada tidak ditimpa),
+- menambahkan aplikasi **Magic Mouse** ke menu aplikasi (butuh
+  `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1`).
 
 ### 4. Verifikasi
 
@@ -102,7 +135,12 @@ Mouse langsung kembali memakai driver kernel biasa. Config di
 
 ## Konfigurasi
 
-Edit `~/.config/magic-mouse-driver/config.toml` — semua opsi beserta
+Buka **Magic Mouse** dari menu aplikasi (atau `magic-mouse-settings` jika
+memakai .deb). Setiap perubahan langsung disimpan dan diterapkan ke driver.
+Di tab **Driver** ada status mouse, tombol nyala/mati dan mulai ulang, serta
+log terakhir.
+
+Atau edit sendiri `~/.config/magic-mouse-driver/config.toml` — semua opsi beserta
 penjelasannya ada di [`config.example.toml`](config.example.toml) — lalu:
 
 ```bash
@@ -132,7 +170,7 @@ Aksi swipe default adalah shortcut workspace GNOME (`super+pagedown` /
 
 | Gejala | Yang dicek |
 | --- | --- |
-| Service gagal start dengan `PermissionError` | Langkah 2 (izin), lalu logout/login |
+| Service gagal start dengan `PermissionError` | .deb: cabut-pasang mouse atau login ulang; dari source: langkah 2 (izin), lalu logout/login |
 | Log terus tanpa `using /dev/input/eventN` | Mouse belum tersambung, atau `hid_magicmouse` tidak termuat |
 | Scroll tidak terasa beda | `systemctl --user is-active magic-mouse-driver`; aplikasi lama hanya menerima notch utuh |
 | Swipe tidak memindahkan workspace | `journalctl --user -u magic-mouse-driver -f` sambil swipe: jika muncul `swipe left -> …` berarti terdeteksi dan shortcut-nya yang perlu disesuaikan; jika tidak muncul, kecilkan `swipe_distance` |
@@ -177,11 +215,16 @@ sendiri.
 
 ```
 magicmouse_driver.py     driver (satu file)
+magicmouse_settings.py   aplikasi pengaturan (GTK 4 / libadwaita)
 config.example.toml      semua opsi + default
 systemd/                 template unit user service
+packaging/               udev rule, .desktop, ikon, skrip build .deb
 install.sh, uninstall.sh
-tests/                   unit test logika gesture
+tests/                   unit test logika gesture dan penulisan config
 ```
+
+Rilis: naikkan `__version__` di `magicmouse_driver.py`, lalu push tag
+`v<versi>`; GitHub Actions membangun .deb dan mengunggahnya ke Releases.
 
 ```bash
 python3 -m unittest discover -s tests
