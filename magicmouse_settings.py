@@ -9,6 +9,7 @@ widgets available in libadwaita 1.2 (Debian 12) are used.
 import os
 import subprocess
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
@@ -28,27 +29,30 @@ EXAMPLE = os.path.join(HERE, "config.example.toml")
 PRODUCT_NAMES = {0x030D: "Magic Mouse", 0x0269: "Magic Mouse 2", 0x0323: "Magic Mouse (USB-C)"}
 
 # (key, title, subtitle, widget, lower, upper, step, digits)
-# widget: "scale" | "spin" | "switch" | "entry"
-PAGES = [
-    ("scroll", "Scroll", "input-mouse-symbolic", [
-        ("Kecepatan", None, [
-            ("speed", "Kecepatan", "Jarak scroll per gerakan jari", "scale", 0.05, 3.0, 0.05, 2),
+# widget: "scale" | "spin" | "switch" | "entry"; "plain" is a scale without numbers
+BASIC = [
+    ("Scroll", None, [
+        ("speed", "Kecepatan scroll", None, "plain", 0.1, 1.5, 0.05, 2),
+        ("acceleration", "Percepatan", "Gerakan jari yang cepat men-scroll lebih jauh", "plain", 0.0, 3.0, 0.05, 2),
+        ("inertia", "Momentum", "Tetap meluncur setelah jari diangkat", "switch"),
+        ("inertia_time", "Lama meluncur", None, "plain", 0.05, 1.0, 0.01, 2),
+        ("invert_y", "Balik arah scroll", "Kebalikan dari Natural Scrolling di pengaturan GNOME", "switch"),
+    ]),
+]
+ADVANCED = [
+    ("Scroll", "input-mouse-symbolic", [
+        ("Scroll", None, [
             ("horizontal_speed", "Pengali horizontal", "Kecepatan tambahan untuk scroll ke samping",
              "scale", 0.1, 3.0, 0.05, 2),
-            ("invert_y", "Balik arah vertikal",
-             "Arah utama diatur lewat Natural Scrolling di pengaturan mouse", "switch"),
             ("invert_x", "Balik arah horizontal", None, "switch"),
         ]),
-        ("Akselerasi", "Gerakan jari yang cepat di-scroll lebih jauh", [
-            ("acceleration", "Akselerasi", "0 = tanpa akselerasi", "scale", 0.0, 3.0, 0.05, 2),
+        ("Akselerasi", None, [
             ("max_acceleration", "Batas pengali", None, "scale", 1.0, 8.0, 0.1, 1),
             ("accel_threshold", "Mulai dipercepat dari", "Kecepatan jari, unit/detik",
              "spin", 0, 3000, 10, 0),
             ("accel_scale", "Skala akselerasi", "Tambahan kecepatan per +1× gain", "spin", 100, 10000, 50, 0),
         ]),
-        ("Momentum", "Konten tetap meluncur setelah jari diangkat", [
-            ("inertia", "Momentum", None, "switch"),
-            ("inertia_time", "Lama luncuran", "Detik; makin besar makin lama", "scale", 0.05, 1.5, 0.01, 2),
+        ("Momentum", None, [
             ("inertia_min_velocity", "Kecepatan minimal untuk meluncur", "hi-res unit/detik",
              "spin", 0, 5000, 10, 0),
             ("inertia_max_velocity", "Kecepatan maksimal", "hi-res unit/detik", "spin", 500, 50000, 100, 0),
@@ -59,12 +63,18 @@ PAGES = [
              "spin", 0.01, 0.5, 0.01, 2),
         ]),
     ]),
-    ("gesture", "Gesture", "input-touchpad-symbolic", [
-        ("Swipe dua jari", "Geser dua jari ke samping untuk mengirim kombinasi tombol", [
-            ("swipe", "Swipe dua jari", None, "switch"),
+    ("Gesture", "input-touchpad-symbolic", [
+        ("Swipe dua jari", "Kombinasi tombol, atau remote:next dan remote:local untuk pindah perangkat", [
+            ("swipe", "Aktif", None, "switch"),
             ("swipe_distance", "Jarak swipe", "Lebih kecil = lebih peka", "scale", 50, 800, 10, 0),
             ("swipe_left", "Jari ke kiri", None, "entry"),
             ("swipe_right", "Jari ke kanan", None, "entry"),
+        ]),
+        ("Ketuk dua kali", "Isi aksi sama seperti swipe; kosongkan untuk mematikan", [
+            ("double_tap_one", "Satu jari", None, "entry"),
+            ("double_tap_two", "Dua jari", None, "entry"),
+            ("double_tap_gap", "Jeda antar ketukan", "Detik; naikkan jika sering tidak terbaca",
+             "spin", 0.1, 0.8, 0.05, 2),
         ]),
         ("Deteksi sentuhan", "Menolak genggaman, jari diam, dan sentuhan saat klik", [
             ("start_threshold", "Jarak awal scroll", "Unit permukaan (~37 per mm)", "spin", 0, 200, 1, 0),
@@ -82,6 +92,23 @@ PAGES = [
             ("axis_lock_ratio", "Rasio dominan", "Di bawah ini dianggap diagonal", "spin", 1.0, 5.0, 0.1, 1),
             ("axis_unlock_distance", "Jarak pelepas kunci", None, "spin", 5, 500, 5, 0),
         ]),
+    ]),
+]
+# Gestures on the Mouse page: (title, subtitle, [(label, settings)])
+GESTURES = [
+    ("Swipe dua jari", "Geser dua jari ke samping di atas mouse", [
+        ("Pindah workspace", {"swipe": True, "swipe_left": "super+pagedown", "swipe_right": "super+pageup"}),
+        ("Pindah perangkat", {"swipe": True, "swipe_left": "remote:next", "swipe_right": "remote:local"}),
+        ("Tidak ada", {"swipe": False}),
+    ]),
+    ("Ketuk dua kali, satu jari", "Ketukan ringan, bukan klik", [
+        ("Zoom di sekitar kursor", {"double_tap_one": "super+alt+8"}),
+        ("Tidak ada", {"double_tap_one": ""}),
+    ]),
+    ("Ketuk dua kali, dua jari", "Ketukan ringan, bukan klik", [
+        ("Lihat semua jendela", {"double_tap_two": "super"}),
+        ("Pindah perangkat", {"double_tap_two": "remote:next"}),
+        ("Tidak ada", {"double_tap_two": ""}),
     ]),
 ]
 
@@ -122,6 +149,15 @@ def short_log_line(line):
     return line
 
 
+def read_log():
+    try:
+        r = subprocess.run(["journalctl", "--user", "-u", SERVICE, "-n", "15", "--no-pager", "-o", "short-iso", "-q"],
+                           capture_output=True, text=True, timeout=5)
+        return "\n".join(map(short_log_line, r.stdout.strip().splitlines())) or "(belum ada log)"
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return str(e)
+
+
 def combo_ok(combo):
     if combo.strip() in ("remote:next", "remote:local"):
         return True
@@ -132,52 +168,129 @@ def combo_ok(combo):
 class SettingsWindow(Adw.ApplicationWindow):
     def __init__(self, app, path):
         super().__init__(application=app, title="Magic Mouse")
-        self.set_default_size(780, 760)
+        self.set_default_size(640, 720)
         self.path = path
         self.cfg = mm.load_config(path)
         self.setters = {}
         self.loading = False
         self.save_source = 0
+        self.checking = False
         self.toasts = Adw.ToastOverlay()
 
-        stack = Adw.ViewStack()
-        for name, title, icon, groups in PAGES:
-            page = Adw.PreferencesPage()
-            for group_title, description, rows in groups:
-                group = Adw.PreferencesGroup(title=group_title)
-                if description:
-                    group.set_description(description)
-                for spec in rows:
-                    group.add(self.make_row(*spec))
-                page.add(group)
-            stack.add_titled_with_icon(page, name, title, icon)
+        stack = Adw.ViewStack(vexpand=True)
+        stack.add_titled_with_icon(self.make_mouse_page(), "mouse", "Mouse", "input-mouse-symbolic")
         self.remote_page = RemotePage(self, systemctl)
-        stack.add_titled_with_icon(self.remote_page, "remote", "Perangkat lain", "network-workgroup-symbolic")
-        stack.add_titled_with_icon(self.make_driver_page(), "driver", "Driver", "emblem-system-symbolic")
+        stack.add_titled_with_icon(self.remote_page, "devices", "Perangkat", "video-joined-displays-symbolic")
+        self.advanced = self.make_advanced()
 
         header = Adw.HeaderBar()
-        switcher = Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.WIDE)
-        header.set_title_widget(switcher)
+        header.set_title_widget(Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.WIDE))
         menu = Gio.Menu()
+        menu.append("Pengaturan lanjutan", "win.advanced")
         menu.append("Kembalikan default", "win.reset")
         menu.append("Buka file config", "win.open-config")
         menu.append("Tentang", "app.about")
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu"))
 
-        for name, cb in (("reset", self.on_reset), ("open-config", self.on_open_config)):
+        for name, cb in (("reset", self.on_reset), ("open-config", self.on_open_config),
+                         ("advanced", lambda *_: self.advanced.present())):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", cb)
             self.add_action(action)
 
+        # Only visible when something needs attention.
+        self.problem = Gtk.Label(xalign=0, wrap=True, hexpand=True)
+        self.problem_button = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.problem_button.connect("clicked", lambda _b: self.service("restart"))
+        bar = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=16, margin_end=16)
+        bar.append(Gtk.Image(icon_name="dialog-warning-symbolic"))
+        bar.append(self.problem)
+        bar.append(self.problem_button)
+        self.problem_bar = Gtk.Revealer(child=bar)
+
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.append(header)
-        stack.set_vexpand(True)
-        box.append(stack)
+        for child in (header, self.problem_bar, stack):
+            box.append(child)
         self.toasts.set_child(box)
         self.set_content(self.toasts)
 
         self.refresh_status()
         GLib.timeout_add_seconds(2, self.refresh_status)
+
+    # --- pages ------------------------------------------------------------
+    def fill(self, page, groups):
+        for title, description, rows in groups:
+            group = Adw.PreferencesGroup(title=title)
+            if description:
+                group.set_description(description)
+            for spec in rows:
+                group.add(self.make_row(*spec))
+            page.add(group)
+
+    def make_mouse_page(self):
+        page = Adw.PreferencesPage()
+        self.fill(page, BASIC)
+        group = Adw.PreferencesGroup(title="Gesture")
+        for choice in GESTURES:
+            group.add(self.make_choice(*choice))
+        page.add(group)
+
+        more = Adw.PreferencesGroup()
+        link = Adw.ActionRow(title="Pengaturan lanjutan", subtitle="Deteksi sentuhan, kunci sumbu, status driver",
+                             activatable=True, action_name="win.advanced")
+        link.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+        more.add(link)
+        page.add(more)
+        return page
+
+    def make_choice(self, title, subtitle, options):
+        """A row that picks between ready-made values for some settings."""
+        labels = [label for label, _ in options] + ["Kustom (di pengaturan lanjutan)"]
+        row = Adw.ComboRow(title=title, subtitle=subtitle, model=Gtk.StringList.new(labels))
+
+        def show(*_):
+            current = next((i for i, (_, values) in enumerate(options)
+                            if all(getattr(self.cfg, k) == v for k, v in values.items())), len(options))
+            if row.get_selected() != current:
+                with row.handler_block(handler):
+                    row.set_selected(current)
+
+        def choose(*_):
+            if row.get_selected() == len(options):
+                self.advanced.present()
+                return
+            for key, value in options[row.get_selected()][1].items():
+                self.set_value(key, value)
+                self.show_value(key)
+
+        handler = row.connect("notify::selected", choose)
+        show()
+        for key in {k for _, values in options for k in values}:
+            self.add_setter(key, show)
+        return row
+
+    def make_advanced(self):
+        window = Adw.PreferencesWindow(title="Pengaturan lanjutan", transient_for=self, hide_on_close=True,
+                                       default_width=640, default_height=640)
+        for title, icon, groups in ADVANCED:
+            page = Adw.PreferencesPage(title=title, icon_name=icon)
+            self.fill(page, groups)
+            window.add(page)
+        driver = self.make_driver_page()
+        driver.set_title("Driver")
+        driver.set_icon_name("emblem-system-symbolic")
+        window.add(driver)
+        return window
+
+    def add_setter(self, key, setter):
+        """setter(value) shows a changed value; a key can be in several places."""
+        self.setters.setdefault(key, []).append(setter)
+
+    def show_value(self, key):
+        loading, self.loading = self.loading, True
+        for setter in self.setters.get(key, []):
+            setter(getattr(self.cfg, key))
+        self.loading = loading
 
     # --- rows -------------------------------------------------------------
     def make_row(self, key, title, subtitle, kind, lower=0, upper=1, step=1, digits=0):
@@ -192,12 +305,13 @@ class SettingsWindow(Adw.ApplicationWindow):
             def apply(r):
                 if combo_ok(r.get_text()):
                     self.set_value(key, r.get_text().strip())
+                    self.show_value(key)
                 else:
                     self.toast("Nama tombol tidak dikenal, mis. super+pagedown atau ctrl+alt+right")
 
             row.connect("changed", check)
             row.connect("apply", apply)
-            self.setters[key] = row.set_text
+            self.add_setter(key, row.set_text)
             return row
 
         row = Adw.ActionRow(title=title)
@@ -207,18 +321,18 @@ class SettingsWindow(Adw.ApplicationWindow):
             widget = Gtk.Switch(valign=Gtk.Align.CENTER, active=getattr(self.cfg, key))
             widget.connect("notify::active", lambda w, _p: self.set_value(key, w.get_active()))
             row.set_activatable_widget(widget)
-            self.setters[key] = widget.set_active
+            self.add_setter(key, widget.set_active)
         else:
             adj = Gtk.Adjustment(lower=lower, upper=upper, step_increment=step, page_increment=step * 10)
             adj.set_value(getattr(self.cfg, key))
-            if kind == "scale":
-                widget = Gtk.Scale(adjustment=adj, digits=digits, draw_value=True,
+            if kind in ("scale", "plain"):
+                widget = Gtk.Scale(adjustment=adj, digits=digits, draw_value=kind == "scale",
                                    value_pos=Gtk.PositionType.LEFT, hexpand=True)
                 widget.set_size_request(240, -1)
             else:
                 widget = Gtk.SpinButton(adjustment=adj, digits=digits, valign=Gtk.Align.CENTER)
             adj.connect("value-changed", lambda a: self.set_value(key, round(a.get_value(), max(digits, 3))))
-            self.setters[key] = adj.set_value
+            self.add_setter(key, adj.set_value)
         row.add_suffix(widget)
         return row
 
@@ -251,7 +365,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         entry = Adw.EntryRow(title="Paksa node event, mis. /dev/input/event18", show_apply_button=True)
         entry.set_text(self.cfg.device)
         entry.connect("apply", lambda r: self.set_value("device", r.get_text().strip()))
-        self.setters["device"] = entry.set_text
+        self.add_setter("device", entry.set_text)
         device.add(entry)
         page.add(device)
 
@@ -297,8 +411,8 @@ class SettingsWindow(Adw.ApplicationWindow):
     def on_reset(self, *_):
         self.cfg = mm.Config()
         self.loading = True
-        for key, setter in self.setters.items():
-            setter(getattr(self.cfg, key))
+        for key in self.setters:
+            self.show_value(key)
         self.loading = False
         self.save()
         self.toast("Pengaturan dikembalikan ke default")
@@ -316,7 +430,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         code, out = systemctl(verb)
         if code:
             self.toast(out.splitlines()[-1] if out else f"systemctl {verb} gagal")
-        self.refresh_status()
+        self.refresh_soon()
 
     def on_running(self, switch, _pspec):
         self.service("start" if switch.get_active() else "stop")
@@ -324,35 +438,58 @@ class SettingsWindow(Adw.ApplicationWindow):
     def on_at_login(self, switch, _pspec):
         self.service("enable" if switch.get_active() else "disable")
 
+    def refresh_soon(self):
+        self.checking = False
+        self.refresh_status()
+
     def refresh_status(self):
-        mouse = find_mouse()
-        self.mouse_row.set_subtitle(f"{mouse} tersambung" if mouse else
-                                    "Tidak terdeteksi — pastikan sudah di-pair dan menyala")
-        state = systemctl("is-active")[1] or "unknown"
-        enabled = systemctl("is-enabled")[1] or "unknown"
-        labels = {"active": "Berjalan", "inactive": "Berhenti", "failed": "Gagal — lihat log di bawah",
-                  "activating": "Sedang memulai…", "deactivating": "Sedang berhenti…"}
-        self.service_row.set_subtitle(labels.get(state, state))
-        with self.running.handler_block(self.running_handler):
-            self.running.set_active(state in ("active", "activating"))
-        with self.at_login.handler_block(self.at_login_handler):
-            self.at_login.set_active(enabled in ("enabled", "enabled-runtime"))
-        if enabled == "not-found":
-            self.service_row.set_subtitle("Service belum terpasang (install.sh atau paket .deb)")
-        self.refresh_log()
-        self.remote_page.refresh()
+        """Look things up in a thread, so the window never stutters."""
+        if self.checking:
+            return GLib.SOURCE_CONTINUE
+        self.checking = True
+
+        def run():
+            data = (find_mouse(), systemctl("is-active")[1] or "unknown", systemctl("is-enabled")[1] or "unknown",
+                    read_log() if self.advanced.get_visible() else None, RemotePage.collect(systemctl))
+            GLib.idle_add(self.show_status, *data)
+
+        threading.Thread(target=run, daemon=True).start()
         return GLib.SOURCE_CONTINUE
 
-    def refresh_log(self):
-        try:
-            r = subprocess.run(["journalctl", "--user", "-u", SERVICE, "-n", "15", "--no-pager",
-                                "-o", "short-iso", "-q"], capture_output=True, text=True, timeout=5)
-            text = "\n".join(map(short_log_line, r.stdout.strip().splitlines())) or "(belum ada log)"
-        except (OSError, subprocess.TimeoutExpired) as e:
-            text = str(e)
-        if text != self.log_buffer.get_property("text"):
-            self.log_buffer.set_text(text)
+    def show_status(self, mouse, state, enabled, log, remote):
+        self.checking = False
+        missing = "not-found" in enabled
+        running = state in ("active", "activating")
+        self.mouse_row.set_subtitle(f"{mouse} tersambung" if mouse else
+                                    "Tidak terdeteksi. Pastikan sudah di-pair dan menyala.")
+        labels = {"active": "Berjalan", "inactive": "Berhenti", "failed": "Gagal, lihat log di bawah",
+                  "activating": "Sedang memulai…", "deactivating": "Sedang berhenti…"}
+        self.service_row.set_subtitle("Service belum terpasang (install.sh atau paket .deb)" if missing
+                                      else labels.get(state, state))
+        with self.running.handler_block(self.running_handler):
+            self.running.set_active(running)
+        with self.at_login.handler_block(self.at_login_handler):
+            self.at_login.set_active(enabled in ("enabled", "enabled-runtime"))
+        if missing:
+            problem, button = "Driver belum terpasang, jadi pengaturan belum berpengaruh.", None
+        elif not running:
+            problem, button = "Driver mouse tidak berjalan.", "Nyalakan"
+        elif state == "active" and "edges" not in (remote[0] or {}):   # an older version still runs
+            problem, button = "Driver perlu dimulai ulang setelah pembaruan.", "Mulai ulang"
+        elif not mouse:
+            problem, button = "Magic Mouse tidak terhubung. Nyalakan mouse atau sambungkan lewat Bluetooth.", None
+        else:
+            problem = None
+        if problem:
+            self.problem.set_label(problem)
+            self.problem_button.set_visible(bool(button))
+            self.problem_button.set_label(button or "")
+        self.problem_bar.set_reveal_child(bool(problem))
+        if log is not None and log != self.log_buffer.get_property("text"):
+            self.log_buffer.set_text(log)
             GLib.idle_add(self.log_view.scroll_to_mark, self.log_buffer.get_insert(), 0, False, 0, 0)
+        self.remote_page.refresh(remote)
+        return GLib.SOURCE_REMOVE
 
     def toast(self, message):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(message), timeout=4))

@@ -32,13 +32,15 @@ import time
 
 log = logging.getLogger("magic-mouse-driver")
 
-PROTOCOL = 1
+PROTOCOL = 2
 PORT = 24810           # control connections, pinned certificates only
-PAIR_PORT = 24811      # TCP pairing and UDP discovery, open only while pairing
+PAIR_PORT = 24811      # TCP pairing and UDP discovery, open while control is allowed
 PING_INTERVAL = 1.0
 DEAD_AFTER = 3.0       # s without traffic before a connection counts as lost
-PAIR_WINDOW = 120.0    # s a receiver stays in pairing mode
-DISCOVER = b"magic-mouse-discover 1"
+PAIR_WINDOW = 120.0    # s to answer the pairing question
+PAIR_COOLDOWN = 5.0    # s between pairing questions, so nobody can flood the screen
+DISCOVER = b"magic-mouse-discover 2"
+LEFT, RIGHT, NOWHERE = 0, 1, 2   # sides of a desktop
 PLATFORM = "windows" if sys.platform == "win32" else "linux"
 
 
@@ -60,12 +62,34 @@ def device_name():
     return clean_name(socket.gethostname())
 
 
+class Push:
+    """Tells a deliberate push against a screen edge from a fast movement that
+    merely ends there: the pushing has to go on for a few reports."""
+
+    NEEDED = 100   # mouse counts
+    AT_ONCE = 25   # the most a single report adds
+
+    def __init__(self):
+        self.total = 0
+
+    def add(self, outward):
+        """outward: movement against the edge, or None when not at it."""
+        if outward is None or outward < 0:
+            self.total = 0
+            return False
+        self.total += min(outward, self.AT_ONCE)
+        if self.total < self.NEEDED:
+            return False
+        self.total = 0
+        return True
+
+
 # --- wire protocol -----------------------------------------------------------
 class ProtocolError(Exception):
     pass
 
 
-HELLO, MOTION, BUTTON, WHEEL, KEY, RELEASE, PING, PONG = range(1, 9)
+HELLO, MOTION, BUTTON, WHEEL, KEY, RELEASE, PING, PONG, ENTER, LEAVE = range(1, 11)
 _HEAD = struct.Struct("!HB")      # payload length, type
 _PAYLOAD = {
     MOTION: struct.Struct("!ii"),   # dx, dy
@@ -75,6 +99,10 @@ _PAYLOAD = {
     RELEASE: struct.Struct("!"),
     PING: struct.Struct("!"),
     PONG: struct.Struct("!"),
+    # The pointer comes in: side that leads back to the controller, whether it
+    # comes in through that side (else: start in the middle), height 0..65535.
+    ENTER: struct.Struct("!BBH"),
+    LEAVE: struct.Struct("!"),      # it was pushed out through that side again
 }
 MAX_PAYLOAD = 512
 _I32 = 2 ** 31 - 1
@@ -120,7 +148,7 @@ class Parser:
             try:
                 info = json.loads(payload)
                 if info["v"] != PROTOCOL:
-                    raise ProtocolError(f"protocol version {info['v']!r}, expected {PROTOCOL}")
+                    raise ProtocolError("versi Magic Mouse berbeda, perbarui di kedua perangkat")
                 return HELLO, {"name": clean_name(info["name"]), "platform": str(info["platform"])}
             except (ValueError, KeyError, TypeError) as e:
                 raise ProtocolError("bad hello") from e
@@ -130,6 +158,8 @@ class Parser:
         values = spec.unpack(payload)
         if kind in (BUTTON, KEY) and values[1] > 2:
             raise ProtocolError("bad key value")
+        if kind == ENTER and values[0] > NOWHERE:
+            raise ProtocolError("bad side")
         return (kind, *values)
 
 
@@ -292,7 +322,7 @@ class PeerStore:
     def add(self, role, der, name, platform, host=""):
         peer = {
             "role": role, "fingerprint": fingerprint(der), "name": clean_name(name),
-            "platform": platform, "host": host, "invert_scroll": False,
+            "platform": platform, "host": host, "invert_scroll": False, "side": None, "speed": 1.0,
             "cert": ssl.DER_cert_to_PEM_cert(der),
         }
         keep = [p for p in self.all() if (p["role"], p["fingerprint"]) != (role, peer["fingerprint"])]
@@ -405,13 +435,19 @@ def _pair_accept(sock, identity, store, confirm):
     return store.add("controller", controller_der, name, str(platform))
 
 
-def accept_pairing(identity, store, confirm, cancelled=lambda: False, port=PAIR_PORT, bind="", ready=None):
-    """Controlled side: be discoverable and accept one pairing attempt.
+def accept_pairing(identity, store, confirm, cancelled=lambda: False, port=PAIR_PORT, bind="", ready=None,
+                   on_paired=None):
+    """Controlled side: be discoverable and answer pairing requests.
 
-    Stops after the first attempt that reaches the code (right or wrong), so
-    nobody can keep guessing. Returns the new peer, or None on timeout/cancel.
+    confirm(code, name) -> bool asks the user. Without on_paired this handles
+    one request: it returns the new peer, None on timeout or cancel, and raises
+    PairingError if the request was refused. With on_paired(peer) it keeps
+    going until cancelled. Requests are handled one at a time, and each guess
+    at the code needs the user to say yes.
     """
-    deadline = time.monotonic() + PAIR_WINDOW
+    deadline = None if on_paired else time.monotonic() + PAIR_WINDOW
+    quiet_until = 0.0
+    me = json.dumps({"name": device_name(), "platform": PLATFORM, "fingerprint": identity.fingerprint}).encode()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp, \
             socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         if sys.platform != "win32":
@@ -422,38 +458,51 @@ def accept_pairing(identity, store, confirm, cancelled=lambda: False, port=PAIR_
         tcp.listen(4)
         if ready:
             ready(port)
-        while time.monotonic() < deadline and not cancelled():
+        while not cancelled() and (deadline is None or time.monotonic() < deadline):
             readable, _, _ = select.select([tcp, udp], [], [], 0.3)
             if udp in readable:
                 try:
                     data, addr = udp.recvfrom(64)
                     if data == DISCOVER:
-                        udp.sendto(json.dumps({"name": device_name(), "platform": PLATFORM}).encode(), addr)
+                        udp.sendto(me, addr)
                 except OSError:   # Windows reports ICMP errors here
                     pass
             if tcp not in readable:
                 continue
-            raw, addr = tcp.accept()
+            try:
+                raw, addr = tcp.accept()
+            except OSError:
+                continue
+            if time.monotonic() < quiet_until:
+                raw.close()
+                continue
             raw.settimeout(5)
-            reached = []
+            asked = []
 
             def ask(code, name):
-                reached.append(code)
+                asked.append(code)
                 return confirm(code, name)
 
             try:
                 with identity.context(server=True).wrap_socket(raw, server_side=True) as sock:
-                    return _pair_accept(sock, identity, store, ask)
+                    peer = _pair_accept(sock, identity, store, ask)
+                if not on_paired:
+                    return peer
+                on_paired(peer)
             except (OSError, PairingError) as e:
                 raw.close()
                 log.info("pairing attempt from %s failed: %s", addr[0], e)
-                if reached:
+                if asked and not on_paired:
                     raise PairingError(str(e)) from e
+            if asked:
+                quiet_until = time.monotonic() + PAIR_COOLDOWN
     return None
 
 
 def discover(timeout=1.5, port=PAIR_PORT, address="255.255.255.255"):
-    """Receivers on this network that are in pairing mode: [(host, name, platform)]."""
+    """Devices on this network that allow being controlled:
+    [{"host", "name", "platform", "fingerprint"}]. Unauthenticated, so only a
+    hint: connecting still checks the pinned certificate."""
     found = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         udp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -465,7 +514,9 @@ def discover(timeout=1.5, port=PAIR_PORT, address="255.255.255.255"):
                 data, addr = udp.recvfrom(1024)
                 try:
                     info = json.loads(data)
-                    found[addr[0]] = (addr[0], clean_name(info["name"]), str(info["platform"]))
+                    found[str(info["fingerprint"])] = {
+                        "host": addr[0], "name": clean_name(info["name"]),
+                        "platform": str(info["platform"]), "fingerprint": str(info["fingerprint"])}
                 except (ValueError, KeyError, TypeError):
                     continue
         except OSError:
@@ -478,7 +529,9 @@ class Link(threading.Thread):
     """Connection to one target. send() never blocks the input loop.
 
     on_event(link, kind, detail) is called from this thread: "connected" with
-    the peer's hello, then exactly one "lost" with a reason.
+    the peer's hello, "leave" when the pointer was pushed back out, "moved"
+    when the peer was found at another address, and at the end one "lost" with
+    a reason.
     """
 
     def __init__(self, identity, peer, on_event, port=PORT):
@@ -517,7 +570,7 @@ class Link(threading.Thread):
         reason = "disconnected"
         try:
             ctx = self.identity.context(server=False, pins=[self.peer["cert"]])
-            with socket.create_connection((self.peer["host"], self.port), timeout=5) as raw:
+            with self._connect() as raw:
                 raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 with ctx.wrap_socket(raw) as sock:
                     if fingerprint(sock.getpeercert(True)) != self.peer["fingerprint"]:
@@ -534,6 +587,18 @@ class Link(threading.Thread):
             self.on_event(self, "lost", reason)
             self.wake_r.close()
             self.wake_w.close()
+
+    def _connect(self):
+        try:
+            return socket.create_connection((self.peer["host"], self.port), timeout=2)
+        except OSError:
+            # Routers hand out new addresses; look for the same device again.
+            for device in discover(1.0):
+                if device["fingerprint"] == self.peer["fingerprint"] and device["host"] != self.peer["host"]:
+                    raw = socket.create_connection((device["host"], self.port), timeout=2)
+                    self.on_event(self, "moved", device["host"])
+                    return raw
+            raise ConnectionError("tidak terjangkau. Pastikan menyala dan di jaringan yang sama.") from None
 
     def _session(self, chan):
         chan.send(encode(HELLO))
@@ -572,6 +637,8 @@ class Link(threading.Thread):
                 if frame[0] == HELLO and not greeted:
                     greeted = True
                     self.on_event(self, "connected", frame[1])
+                elif frame[0] == LEAVE:
+                    self.on_event(self, "leave", None)
 
 
 # --- controlled side -------------------------------------------------------------
@@ -579,7 +646,8 @@ class Receiver:
     """Accepts paired controllers and feeds their input to an injector.
 
     The injector has motion(dx, dy), button(code, value), wheel(v, h),
-    key(code, value) and release_all(). Only the newest connection is active.
+    key(code, value), release_all() and enter(side, at_edge, height). motion
+    returns True when the pointer is pushed out through that side. Only the newest connection is active.
     """
 
     def __init__(self, identity, store, injector, port=PORT, bind="", on_status=None):
@@ -644,6 +712,7 @@ class Receiver:
         chan.send(encode(HELLO))
         with self.lock:
             self.injector.release_all()
+            self.buttons = set()
             self.active = me
         log.info("%s (%s) connected", peer["name"], host)
         self.on_status(peer["name"])
@@ -663,7 +732,8 @@ class Receiver:
                         with self.lock:
                             if self.active is not me:
                                 return
-                            self._inject(frame)
+                            if self._inject(frame):
+                                chan.send(encode(LEAVE))
                 if time.monotonic() - last_heard > DEAD_AFTER:
                     raise ConnectionError("no answer")
         finally:
@@ -676,12 +746,17 @@ class Receiver:
     def _inject(self, frame):
         kind, *values = frame
         if kind == MOTION:
-            self.injector.motion(*values)
+            # Not while something is being dragged.
+            return self.injector.motion(*values) is True and not self.buttons
+        if kind == ENTER:
+            self.injector.enter(values[0], bool(values[1]), values[2] / 65535)
         elif kind == WHEEL:
             self.injector.wheel(*values)
         elif kind == BUTTON:
+            (self.buttons.add if values[1] else self.buttons.discard)(values[0])
             self.injector.button(*values)
         elif kind == KEY:
             self.injector.key(*values)
         elif kind == RELEASE:
+            self.buttons.clear()
             self.injector.release_all()

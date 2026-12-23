@@ -5,6 +5,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import magicmouse_driver as mm
+import magicmouse_edge as edge
 import magicmouse_receiver as rx
 import magicmouse_remote as net
 import magicmouse_switch as sw
@@ -49,6 +50,17 @@ class FakeStore:
     def role(self, role):
         return self.peers
 
+    def update(self, role, fp, **changes):
+        next(p for p in self.peers if p["fingerprint"] == fp).update(changes)
+
+
+class FakeWatcher:
+    def __init__(self, sides):
+        self.sides, self.at, self.fd, self.alive, self.closed = sides, None, 901, True, False
+
+    def read(self): return self.alive
+    def close(self): self.closed = True
+
 
 CTRL, SHIFT, ALT, ESC, SUPER, M, A = 29, 42, 56, 1, 125, 50, 30
 
@@ -56,7 +68,7 @@ CTRL, SHIFT, ALT, ESC, SUPER, M, A = 29, 42, 56, 1, 125, 50, 30
 class SwitchTest(unittest.TestCase):
     def setUp(self):
         self.now = 0.0
-        self.links, self.outputs, self.boards = [], [], []
+        self.links, self.outputs, self.boards, self.watchers, self.notes = [], [], [], [], []
         FakeKeyboards.held, FakeKeyboards.can_grab = False, True
         self.make("a", "b")
 
@@ -70,8 +82,22 @@ class SwitchTest(unittest.TestCase):
             return self.boards[-1]
 
         self.sw = sw.RemoteSwitch(lambda *o: self.outputs.append(o), mm.Config, FakeStore(*names),
-                                  link, boards, lambda: self.now, listen=False)
+                                  link, boards, lambda: self.now, listen=False,
+                                  watcher_factory=self.watch, notify=self.notes.append)
         self.addCleanup(self.sw.close)
+
+    def watch(self, sides):
+        self.watchers.append(FakeWatcher(sides))
+        return self.watchers[-1]
+
+    def place(self, **sides):
+        for name, side in sides.items():
+            self.sw.store.update("target", name, side=side)
+        self.sw.reload()
+        self.sw.service(set())
+
+    def shove(self, direction):
+        return any(self.sw.push(30 * direction) for _ in range(4))
 
     def connect(self, platform="linux"):
         self.links[-1].on_event(self.links[-1], "connected", {"name": "x", "platform": platform})
@@ -81,6 +107,7 @@ class SwitchTest(unittest.TestCase):
         self.sw.action("next")
         self.connect(platform)
         self.assertEqual(self.sw.state, "remote")
+        self.assertEqual(self.links[-1].sent.pop(0)[0], net.ENTER)
 
     def press(self, *events):
         self.boards[-1].input = list(events)
@@ -180,6 +207,61 @@ class SwitchTest(unittest.TestCase):
         self.go()
         self.assertFalse(self.sw.status()["keyboard"])
 
+    def test_edge_needs_a_push(self):
+        self.place(a="right")
+        self.assertEqual(self.watchers[0].sides, ["right"])
+        self.assertFalse(any(self.sw.push(50) for _ in range(9)))   # not at the edge
+        self.watchers[0].at = ("right", 0.25)
+        self.assertFalse(self.sw.push(5000))             # one fast movement isn't a push
+        self.assertFalse(self.sw.push(-1))               # moved away: starts over
+        self.assertFalse(self.sw.push(5000))
+        self.assertTrue(self.shove(1))
+        self.connect()
+        self.assertEqual(self.links[0].sent, [(net.ENTER, net.LEFT, 1, round(0.25 * 65535))])
+
+    def test_pushed_back_out_returns_here(self):
+        self.place(b="left")
+        self.watchers[0].at = ("left", 0.5)
+        self.assertTrue(self.shove(-1))
+        self.assertEqual(self.sw.peer["name"], "b")
+        self.connect()
+        self.assertEqual(self.links[0].sent[0][1], net.RIGHT)
+        self.links[0].on_event(self.links[0], "leave", None)
+        self.sw.service(set())
+        self.assertLocal()
+        self.assertEqual(self.sw.error, "")
+        self.assertFalse(self.shove(1))              # moving inward doesn't cross
+
+    def test_edge_rests_after_a_failure(self):
+        self.place(a="right")
+        self.watchers[0].at = ("right", 0.5)
+        self.assertTrue(self.shove(1))
+        self.links[0].on_event(self.links[0], "lost", "gone")
+        self.sw.service(set())
+        self.assertEqual(self.notes, ["a: gone"])
+        self.assertFalse(self.shove(1))
+        self.now += 10
+        self.assertTrue(self.shove(1))
+
+    def test_watcher_follows_the_placement_and_restarts(self):
+        self.place(a="right")
+        self.watchers[0].alive = False
+        self.sw.service({901})
+        self.assertEqual((self.sw.watcher, self.sw.timeout()), (None, sw.EDGE_RETRY))
+        self.now += 10
+        self.sw.service(set())
+        self.assertEqual(len(self.watchers), 2)
+        self.place(a=None)
+        self.assertTrue(self.watchers[1].closed)
+        self.assertIsNone(self.sw.watcher)
+        self.assertIsNone(self.sw.timeout())             # nothing placed: no timers
+
+    def test_new_address_is_remembered(self):
+        self.sw.action("next")
+        self.links[0].on_event(self.links[0], "moved", "10.0.0.9")
+        self.sw.service(set())
+        self.assertEqual(self.sw.store.peers[0]["host"], "10.0.0.9")
+
     def test_nothing_paired(self):
         self.make()
         self.sw.action("next")
@@ -201,6 +283,14 @@ class NetworkMouseTest(unittest.TestCase):
         self.assertEqual(sum(f[1] for f in link.sent), 25)
         self.assertGreater(len(link.sent), 5)   # small steps, not whole notches
 
+    def test_speed_keeps_fractions(self):
+        link = FakeLink(None, None)
+        mouse = sw.NetworkMouse(link, speed=0.25)
+        for _ in range(20):
+            mouse.emit(mm.EV_REL, mm.REL_X, 1)
+            mouse.syn()
+        self.assertEqual(sum(f[1] for f in link.sent), 5)
+
     def test_inverted_scroll(self):
         link = FakeLink(None, None)
         sw.NetworkMouse(link, invert_scroll=True).scroll(5, -3)
@@ -220,6 +310,15 @@ class AcceleratorTest(unittest.TestCase):
         self.assertEqual(sw.gnome_accelerator("super+ctrl+m"), "<Super><Control>m")
         self.assertEqual(sw.gnome_accelerator("f11 + Shift"), "<Shift>F11")
         self.assertEqual(sw.gnome_accelerator("alt+pageup"), "<Alt>Page_Up")
+
+
+class EdgeTest(unittest.TestCase):
+    def test_strips_only_on_outer_edges(self):
+        one, two = (0, 0, 100, 50), (100, 20, 80, 50)
+        self.assertEqual(edge.strips([one], "left"), [(0, 0, 1, 50)])
+        self.assertEqual(edge.strips([one, two], "right"), [(99, 0, 1, 20), (179, 20, 1, 50)])
+        self.assertEqual(edge.strips([one, two], "left"), [(0, 0, 1, 50), (100, 50, 1, 20)])
+        self.assertEqual(edge.bounds([one, two]), (0, 0, 180, 70))
 
 
 class WindowsKeysTest(unittest.TestCase):

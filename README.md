@@ -8,6 +8,8 @@ macOS:
   berhenti.
 - **Swipe dua jari kiri/kanan** untuk pindah workspace, seperti tiga jari di
   touchpad.
+- **Ketuk dua kali** — satu jari untuk zoom di sekitar kursor (smart zoom), dua
+  jari untuk menampilkan semua jendela (seperti Mission Control).
 - **Penolakan sentuhan palsu** — genggaman di sisi mouse, jari yang diam, dan
   sentuhan saat klik/drag tidak terbaca sebagai scroll.
 
@@ -137,7 +139,7 @@ Mouse langsung kembali memakai driver kernel biasa. Config di
 
 Buka **Magic Mouse** dari menu aplikasi (atau `magic-mouse-settings` jika
 memakai .deb). Setiap perubahan langsung disimpan dan diterapkan ke driver.
-Di tab **Driver** ada status mouse, tombol nyala/mati dan mulai ulang, serta
+Di **Pengaturan lanjutan → Driver** ada status mouse, tombol nyala/mati dan mulai ulang, serta
 log terakhir.
 
 Atau edit sendiri `~/.config/magic-mouse-driver/config.toml` — semua opsi beserta
@@ -157,6 +159,8 @@ Yang paling sering diubah:
 | `inertia = false` | Matikan momentum |
 | `invert_x`, `invert_y` | Balik arah per sumbu |
 | `swipe_left`, `swipe_right` | Kombinasi tombol yang dikirim saat swipe dua jari |
+| `double_tap_one`, `double_tap_two` | Aksi ketuk dua kali dengan satu atau dua jari; `""` = mati |
+| `double_tap_gap` | Jeda terlama di antara dua ketukan (detik) |
 | `swipe_distance` | Kepekaan swipe (lebih kecil = lebih peka) |
 | `swipe = false` | Matikan swipe (dua jari ke samping jadi scroll biasa) |
 | `zone_left`, `zone_right` | Area permukaan yang boleh memulai scroll; di luar itu dianggap genggaman |
@@ -168,41 +172,40 @@ Aksi swipe default adalah shortcut workspace GNOME (`super+pagedown` /
 
 ## Perangkat lain (kontrol lewat jaringan)
 
-Pakai Magic Mouse dan keyboard dari perangkat utama (Linux) di komputer lain di
-jaringan yang sama: pointer, klik, scroll halus dengan momentum, swipe, dan
-mengetik. Tujuannya bisa Linux atau Windows.
+Pakai Magic Mouse dan keyboard dari komputer utama (Linux) di komputer lain di
+jaringan yang sama: dorong kursor ke tepi layar, dan kursornya muncul di sana.
+Klik, scroll halus dengan momentum, swipe, dan mengetik ikut pindah. Tujuannya
+bisa Linux atau Windows.
 
-**1. Pasang**
+**1. Siapkan komputer tujuan**
 
-- Linux, perangkat utama maupun tujuan: paket .deb yang sama,
-  `sudo apt install ./magic-mouse-driver_*.deb`
-- Tujuan Windows: jalankan `magic-mouse-receiver.exe` dari Releases dan izinkan
-  di firewall untuk jaringan privat. Kontrol aktif selama jendelanya terbuka.
-- Dari source: `sudo apt install python3-cryptography`, lalu `./install.sh` di
-  kedua perangkat.
+- Linux: pasang .deb yang sama, buka **Magic Mouse → Perangkat**, lalu nyalakan
+  **Izinkan komputer ini dikontrol**.
+- Windows: jalankan `magic-mouse-receiver.exe` dari Releases dan izinkan di
+  firewall untuk jaringan privat. Kontrol aktif selama jendelanya terbuka.
 
-Setelah memperbarui driver, mulai ulang dari tab **Driver**.
+**2. Hubungkan**
 
-**2. Pairing**
-
-1. Di tujuan, buka **Magic Mouse → Perangkat lain → Pairing baru** (Windows:
-   tombol **Pairing baru**; tanpa layar: `magic-mouse-receiver pair`).
-2. Di perangkat utama, buka **Perangkat lain → Tambah**, lalu pilih tujuannya.
-3. Pastikan kode 6 digit di kedua layar **sama**, lalu konfirmasi di keduanya.
-4. Di perangkat utama, pilih apakah keyboard ikut diizinkan atau hanya mouse.
-5. Di tujuan Linux, nyalakan **Terima kontrol** (secara default mati).
+1. Di komputer utama, buka **Magic Mouse → Perangkat**. Komputer tujuan muncul
+   sendiri; tekan **Hubungkan**. Kalau tidak muncul, isi alamat IP-nya.
+2. Pastikan kode 6 digit di kedua layar **sama**, lalu setujui di keduanya.
+3. Pilih apakah keyboard ikut diizinkan atau hanya mouse.
 
 **3. Berpindah**
 
-- Tekan **Pasang** di bagian Shortcut, lalu pakai `super+ctrl+m` untuk pindah ke
-  perangkat berikutnya dan akhirnya kembali ke sini.
-- Bisa juga lewat swipe: isi aksi swipe dengan `remote:next`, atau lewat
-  terminal: `magic-mouse-driver ctl next|local|status`.
-- **Ctrl+Alt+Shift+Esc selalu kembali ke perangkat utama.** Koneksi yang putus
-  atau tidak menjawab selama 3 detik juga mengembalikan kontrol.
+- Di **Susunan layar**, letakkan komputer itu di kiri atau kanan (klik atau
+  seret). Dorong kursor ke tepi itu untuk pindah, dan dorong balik dari sana
+  untuk kembali. Kursor tidak pindah selama tombol mouse ditahan.
+- **Ctrl+Alt+Shift+Esc selalu kembali ke komputer utama**, kalau akses keyboard
+  diizinkan. Koneksi yang putus atau tidak menjawab selama 3 detik juga
+  mengembalikan kontrol.
+- Opsional: shortcut (`super+ctrl+m`), swipe dua jari (pilih **Pindah
+  perangkat**), tombol **Kontrol**, atau `magic-mouse-driver ctl
+  next|local|status` di terminal.
 
-Pointer tidak bisa pindah lewat tepi layar, karena GNOME Wayland tidak memberi
-tahu aplikasi di mana posisi pointer.
+Dari source: `sudo apt install python3-cryptography`, lalu `./install.sh` di
+kedua komputer. Setelah memperbarui, perbarui juga di komputer satunya; versi
+0.4 tidak bisa terhubung dengan versi sebelumnya.
 
 ### Keamanan
 
@@ -211,21 +214,26 @@ tahu aplikasi di mana posisi pointer.
 - Kode pairing melindungi dari penyadap di tengah jaringan. Kalau kodenya
   berbeda, batalkan.
 - **Akses keyboard baru aktif setelah kamu mengizinkannya** di halaman
-  **Perangkat lain** (diminta password admin sekali). Izin ini berlaku untuk
+  **Perangkat** (diminta password admin sekali). Izin ini berlaku untuk
   semua program yang dijalankan user yang sedang login, jadi program-program itu
   bisa membaca semua ketikan, termasuk password. Tanpa izin ini hanya mouse yang
   ikut pindah. Cabut lewat **Cabut izin**; menghapus paket juga mencabutnya.
   Pemasangan dari source memakai grup `input`, yang dampaknya sama.
 - Perangkat yang di-pair bisa mengetik apa pun di tujuan. Hapus pairing yang
   tidak dipakai lagi; koneksi yang sedang berjalan ikut terputus.
-- Port: TCP 24810 (kontrol), serta TCP dan UDP 24811 (hanya selama mode pairing).
+- **Izinkan komputer ini dikontrol** mati secara default. Selama menyala, nama
+  komputer terlihat oleh perangkat lain di jaringan yang sama dan permintaan
+  baru bisa muncul di layar. Tidak ada yang tersambung tanpa persetujuanmu.
+- Port, hanya selama izin itu menyala: TCP 24810 (kontrol), serta TCP dan UDP
+  24811 (pencarian dan pairing).
 
 ### Batasan
 
 - Windows: jendela yang berjalan sebagai administrator dan layar UAC tidak bisa
   dikontrol. Untuk natural scrolling, nyalakan **Balik arah scroll**.
-- Tidak ada berbagi clipboard. Jika alamat IP tujuan berubah, perbarui di
-  daftar perangkat.
+- Tepi layar butuh XWayland (bawaan GNOME). Dock yang selalu tampil di sisi itu
+  menutupi tepinya; pakai sisi lain atau sembunyi otomatis.
+- Tidak ada berbagi clipboard.
 
 ## Troubleshooting
 
@@ -266,7 +274,7 @@ tetapi scroll bawaannya kasar dan tanpa momentum. Driver ini:
 3. menghitung scroll sendiri dari posisi jari dan mengirimnya sebagai
    *high-resolution wheel event* (`REL_WHEEL_HI_RES` / `REL_HWHEEL_HI_RES`,
    1 unit = 1/120 notch) lewat mouse virtual;
-4. mengirim kombinasi tombol lewat keyboard virtual saat swipe dua jari.
+4. mengirim kombinasi tombol lewat keyboard virtual saat swipe dua jari dan ketuk dua kali.
 
 Jika driver berhenti atau crash, grab otomatis lepas dan mouse kembali memakai
 driver kernel. Saat mouse tidur/terputus, driver menunggu dan menyambung lagi
@@ -277,9 +285,11 @@ sendiri.
 ```
 magicmouse_driver.py     driver (satu file)
 magicmouse_settings.py   aplikasi pengaturan (GTK 4 / libadwaita)
-magicmouse_settings_remote.py  halaman "Perangkat lain"
+magicmouse_settings_remote.py  halaman "Perangkat"
 magicmouse_remote.py     protokol, pairing, koneksi (Linux dan Windows)
 magicmouse_switch.py     perpindahan perangkat dan grab keyboard
+magicmouse_edge.py       mendeteksi kursor di tepi layar (lewat XWayland)
+magicmouse_ask.py        jendela persetujuan di komputer tujuan
 magicmouse_receiver.py   receiver di perangkat tujuan (Linux dan Windows)
 config.example.toml      semua opsi + default
 systemd/                 template unit user service
@@ -308,7 +318,9 @@ diuji dengan data sentuhan sintetis.
 - Swipe mengirim shortcut sekali per gesture; animasinya tidak mengikuti jari
   1:1 seperti di touchpad.
 - Awal scroll horizontal ditahan ~80 ms untuk membedakannya dari swipe.
-- Gesture lain (smart zoom, double-tap Mission Control) belum ada.
+- Ketuk dua kali memakai shortcut GNOME (kaca pembesar dan Overview). Zoom-nya
+  memperbesar layar, bukan satu elemen halaman seperti di macOS. Saat mengontrol
+  Windows, dua jari membuka Task View dan zoom tidak tersedia.
 
 ## Lisensi
 

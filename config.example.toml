@@ -53,11 +53,19 @@ swipe_distance = 250.0         # jarak (unit) yang harus ditempuh kedua jari
 swipe_left = "super+pagedown"  # jari ke kiri  -> workspace di kanan (seperti touchpad)
 swipe_right = "super+pageup"   # jari ke kanan -> workspace di kiri
 
+# --- Ketuk dua kali ----------------------------------------------------------
+# Ketukan ringan di permukaan, bukan klik. Aksinya sama seperti swipe; "" =
+# mati. Default-nya shortcut GNOME.
+double_tap_one = "super+alt+8"  # satu jari: perbesar layar di sekitar kursor, ulangi untuk kembali
+double_tap_two = "super"        # dua jari: tampilkan semua jendela (Overview)
+double_tap_gap = 0.35           # detik; jeda terlama di antara dua ketukan
+
 # --- Perangkat lain ----------------------------------------------------------
 # Saat mengontrol perangkat lain: pindah ke perangkat berikutnya, lalu kembali
 # ke sini. Dari perangkat ini, shortcut yang sama dipasang di GNOME lewat
 # aplikasi Magic Mouse. ctrl+alt+shift+esc selalu kembali ke perangkat ini.
-# "remote:next" dan "remote:local" bisa juga dipakai sebagai aksi swipe.
+# "remote:next" dan "remote:local" bisa juga dipakai sebagai aksi swipe dan
+# ketuk dua kali.
 remote_shortcut = "super+ctrl+m"
 
 # --- Device ------------------------------------------------------------------

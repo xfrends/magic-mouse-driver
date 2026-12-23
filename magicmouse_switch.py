@@ -15,20 +15,30 @@ import logging
 import os
 import socket
 import struct
+import subprocess
+import sys
+import threading
 import time
 
 import magicmouse_driver as mm
+import magicmouse_edge
 import magicmouse_remote as net
 
 log = logging.getLogger("magic-mouse-driver")
 
 ARM_TIMEOUT = 3.0
+EDGE_RETRY = 5.0        # s between attempts to start the edge helper
+AFTER_FAILURE = 3.0     # s the edge stays closed after a device couldn't be reached
 EMERGENCY = frozenset({29, 56, 42, 1})   # ctrl+alt+shift+esc, always back to this device
 _SAME_KEY = {97: 29, 100: 56, 54: 42, 126: 125}   # right-hand modifiers count as left
 VIRTUAL_VENDOR = 0x1209   # our own uinput devices
 EVIOCGKEY = mm._ioc(mm._IOC_READ, "E", 0x18, 32)
 # Swipe defaults are GNOME shortcuts; these do the same on Windows.
-WINDOWS_COMBOS = {"super+pagedown": "ctrl+super+right", "super+pageup": "ctrl+super+left"}
+WINDOWS_COMBOS = {
+    "super+pagedown": "ctrl+super+right", "super+pageup": "ctrl+super+left",
+    "super": "super+tab",    # Task View instead of the Start menu
+    "super+alt+8": "",       # Windows has no shortcut that toggles its magnifier
+}
 
 
 def socket_path():
@@ -67,8 +77,10 @@ def ctl(command, timeout=2):
 class NetworkMouse:
     """Same interface as VirtualMouse, but the events go to another device."""
 
-    def __init__(self, link, invert_scroll=False):
+    def __init__(self, link, invert_scroll=False, speed=1.0):
         self.link = link
+        self.speed = speed
+        self._part = [0.0, 0.0]
         self.sign = -1 if invert_scroll else 1
         self.down = set()
         self._move = [0, 0]
@@ -95,8 +107,12 @@ class NetworkMouse:
 
     def syn(self):
         if any(self._move):
-            self.link.send(net.MOTION, *self._move)
+            exact = [m * self.speed + p for m, p in zip(self._move, self._part)]
+            whole = [int(e) for e in exact]
+            self._part = [e - w for e, w in zip(exact, whole)]
             self._move = [0, 0]
+            if any(whole):
+                self.link.send(net.MOTION, *whole)
 
     def release_all(self):
         self.down.clear()
@@ -201,12 +217,62 @@ class Keyboards:
             self.drop(fd)
 
 
+class EdgeWatcher:
+    """Runs magicmouse_edge.py and keeps track of where the pointer touches an edge."""
+
+    def __init__(self, sides):
+        self.sides = sides
+        self.at = None   # (side, height) while the pointer is at a watched edge
+        self.buffer = b""
+        script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "magicmouse_edge.py")
+        self.process = subprocess.Popen(
+            [sys.executable, script, *sides], env=magicmouse_edge.session_env(),
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.fd = self.process.stdout.fileno()
+        os.set_blocking(self.fd, False)
+
+    def read(self):
+        """False when the helper has ended."""
+        try:
+            data = os.read(self.fd, 65536)
+        except BlockingIOError:
+            return True
+        if not data:
+            return False
+        *lines, self.buffer = (self.buffer + data).split(b"\n")
+        for line in lines:
+            words = line.decode("ascii", "replace").split()
+            if len(words) == 3 and words[0] == "in":
+                self.at = (words[1], float(words[2]))
+            elif words[:1] == ["out"]:
+                self.at = None
+        return True
+
+    def close(self):
+        self.process.kill()
+        self.process.wait()
+        self.process.stdout.close()
+
+
+def notify(text):
+    """A desktop notification, without waiting for it."""
+    def run():
+        try:
+            subprocess.run(["notify-send", "-a", "Magic Mouse", "-i", "io.github.xfrends.MagicMouseDriver",
+                            "Magic Mouse", text], timeout=5, check=False, capture_output=True)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 class RemoteSwitch:
     """State machine. set_output(mouse, keyboard) redirects the driver;
     set_output(None, None) points it back at this device."""
 
     def __init__(self, set_output, get_config, store=None, link_factory=None,
-                 keyboards_factory=Keyboards, clock=time.monotonic, listen=True):
+                 keyboards_factory=Keyboards, clock=time.monotonic, listen=True,
+                 watcher_factory=EdgeWatcher, notify=notify):
         self.set_output, self.get_config = set_output, get_config
         self.store = store or net.PeerStore()
         self.link_factory = link_factory or (lambda peer, cb: net.Link(net.Identity(), peer, cb))
@@ -217,6 +283,14 @@ class RemoteSwitch:
         self.pressed = set()
         self.arm_until = 0.0
         self.events = collections.deque()   # from link threads
+        self.watcher_factory, self.notify = watcher_factory, notify
+        self.watcher = None
+        self.watch_at = 0.0      # when to try starting the watcher again
+        self.closed_until = 0.0  # the edge doesn't react before this
+        self.pushed = net.Push()
+        self.entry = None        # (side, height) if the pointer went over an edge
+        self.sides = {}
+        self.reload()
         self.wake_r, self.wake_w = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
         self.listener = self._listen() if listen else None
 
@@ -242,12 +316,18 @@ class RemoteSwitch:
         fds = [self.wake_r]
         if self.listener:
             fds.append(self.listener.fileno())
+        if self.watcher:
+            fds.append(self.watcher.fd)
         if self.state == "remote" and self.keyboards:
             fds += self.keyboards.fds
         return fds
 
     def timeout(self):
-        return 0.02 if self.state == "arming" else None
+        if self.state == "arming":
+            return 0.02
+        if self.sides and not self.watcher:
+            return max(0.0, self.watch_at - self.clock())
+        return None
 
     def wake(self):
         try:
@@ -266,6 +346,7 @@ class RemoteSwitch:
             self._link_event(*self.events.popleft())
         if self.listener and self.listener.fileno() in ready:
             self._serve_ctl()
+        self._watch(ready)
         if self.state == "arming":
             self._arm()
         elif self.state == "remote" and self.keyboards:
@@ -274,8 +355,41 @@ class RemoteSwitch:
                     if not self._key(code, value):
                         return   # switched away: the fds are closed
 
+    # --- screen edges ---
+    def reload(self):
+        """Read again which devices are placed at which side."""
+        sides = {p["side"]: p["fingerprint"] for p in self.store.role("target") if p.get("side")}
+        if set(sides) != set(self.sides) and self.watcher:
+            self.watcher.close()
+            self.watcher = None
+        self.sides, self.watch_at = sides, 0.0
+
+    def _watch(self, ready):
+        if self.watcher and self.watcher.fd in ready and not self.watcher.read():
+            # No desktop yet, or it went away.
+            self.watcher.close()
+            self.watcher, self.watch_at = None, self.clock() + EDGE_RETRY
+        if self.sides and not self.watcher and self.clock() >= self.watch_at:
+            try:
+                self.watcher = self.watcher_factory(sorted(self.sides))
+            except OSError as e:
+                log.warning("screen edges are off: %s", e)
+                self.watch_at = self.clock() + EDGE_RETRY
+
+    def push(self, dx):
+        """Horizontal movement on this device, no button held. True if it
+        pushed the pointer over an edge, towards the device placed there."""
+        at = self.watcher.at if self.watcher and self.state == "local" else None
+        open_edge = at is not None and self.clock() >= self.closed_until
+        if not self.pushed.add((dx if at[0] == "right" else -dx) if open_edge else None):
+            return False
+        self.action(self.sides[at[0]], entry=at)
+        return True
+
     def close(self):
         self._leave()
+        if self.watcher:
+            self.watcher.close()
         os.close(self.wake_r)
         os.close(self.wake_w)
         if self.listener:
@@ -286,8 +400,9 @@ class RemoteSwitch:
                 pass
 
     # --- switching ---
-    def action(self, name):
-        """"next", "local", or the fingerprint of a target."""
+    def action(self, name, entry=None):
+        """"next", "local", or the fingerprint of a target. entry: the
+        (side, height) where the pointer went over the edge."""
         if name == "local":
             self._leave()
             return
@@ -305,7 +420,7 @@ class RemoteSwitch:
             if was_local or name != "next":
                 self._fail("belum ada perangkat yang di-pair")
             return
-        self.error = ""
+        self.error, self.entry = "", entry
         self.peer, self.state = target, "connecting"
         try:
             self.link = self.link_factory(target, self._from_link)
@@ -316,6 +431,8 @@ class RemoteSwitch:
 
     def _fail(self, reason):
         self.error = reason
+        self.closed_until = self.clock() + AFTER_FAILURE
+        self.notify(reason)
         log.warning("remote: %s", reason)
 
     def _from_link(self, link, kind, detail):
@@ -330,6 +447,10 @@ class RemoteSwitch:
             self.link = None
             self._leave()
             self._fail(f"{name}: {detail}")
+        elif kind == "moved":
+            self.store.update("target", self.peer["fingerprint"], host=detail)
+        elif kind == "leave" and self.state == "remote":
+            self._leave()
         elif kind == "connected" and self.state == "connecting":
             self.peer = {**self.peer, "platform": detail["platform"]}
             self.state = "arming"
@@ -350,7 +471,11 @@ class RemoteSwitch:
         self.keys = NetworkKeyboard(self.link, self.peer["platform"])
         self.state = "remote"
         log.info("now controlling %s", self.peer["name"])
-        self.set_output(NetworkMouse(self.link, self.peer.get("invert_scroll", False)), self.keys)
+        # A device placed at our right is entered through its left side.
+        back = {"right": net.LEFT, "left": net.RIGHT}.get(self.peer.get("side"), net.NOWHERE)
+        self.link.send(net.ENTER, back, 1 if self.entry else 0, round(self.entry[1] * 65535) if self.entry else 0)
+        self.set_output(NetworkMouse(self.link, self.peer.get("invert_scroll", False),
+                                     self.peer.get("speed", 1.0)), self.keys)
 
     def _leave(self):
         """Back to this device, from any state."""
@@ -390,6 +515,7 @@ class RemoteSwitch:
             "name": self.peer["name"] if self.peer else None,
             "keyboard": bool(self.state == "remote" and self.keyboards and self.keyboards.fds),
             "error": self.error,
+            "edges": sorted(self.sides) if self.watcher else [],
         }
 
     def _serve_ctl(self):
@@ -401,7 +527,9 @@ class RemoteSwitch:
             try:
                 conn.settimeout(0.2)
                 command = conn.recv(256).decode("ascii", "replace").strip()
-                if command != "status":
+                if command == "reload":
+                    self.reload()
+                elif command != "status":
                     self.action(command)
                 conn.sendall(json.dumps(self.status()).encode())
             except OSError:

@@ -166,11 +166,31 @@ class PairingTest(unittest.TestCase):
             net.pair_with(LOCALHOST, self.main.identity, self.main.store, lambda *a: True, port=port)
         self.assertEqual(self.main.store.all(), [])
 
+    def test_always_ready_keeps_going_but_limits_questions(self):
+        self.addCleanup(setattr, net, "PAIR_COOLDOWN", net.PAIR_COOLDOWN)
+        net.PAIR_COOLDOWN = 0.5
+        stop, paired, answers = threading.Event(), queue.Queue(), iter([False, True])
+        port, result = self.accept(lambda *a: next(answers), cancelled=stop.is_set, on_paired=paired.put)
+
+        def pair():
+            return net.pair_with(LOCALHOST, self.main.identity, self.main.store, lambda *a: True, port=port)
+
+        with self.assertRaises(net.PairingError):
+            pair()                                   # refused by the user
+        with self.assertRaises((OSError, net.PairingError)):
+            pair()                                   # too soon: no question at all
+        time.sleep(0.6)
+        self.assertEqual(pair()["fingerprint"], self.target.identity.fingerprint)
+        self.assertEqual(paired.get(timeout=5)["fingerprint"], self.main.identity.fingerprint)
+        stop.set()
+        self.assertIsNone(result.get(timeout=5))
+
     def test_discovery_only_while_pairing(self):
         stop = threading.Event()
         port, result = self.accept(lambda *a: False, cancelled=stop.is_set)
         found = net.discover(0.5, port=port, address=LOCALHOST)
-        self.assertEqual([(f[0], f[2]) for f in found], [(LOCALHOST, net.PLATFORM)])
+        self.assertEqual([(f["host"], f["fingerprint"]) for f in found],
+                         [(LOCALHOST, self.target.identity.fingerprint)])
         stop.set()
         self.assertIsNone(result.get(timeout=5))
         self.assertEqual(net.discover(0.3, port=port, address=LOCALHOST), [])
@@ -214,6 +234,30 @@ class ConnectionTest(unittest.TestCase):
         self.assertEqual(self.injector.log, [
             ("release_all",), ("motion", 3, 4), ("button", 0x110, 1), ("button", 0x110, 0),
             ("wheel", 7, 0), ("key", 30, 1), ("release_all",)])
+
+    def test_pushing_out_is_reported(self):
+        self.allow(self.main)
+        self.injector.motion = lambda dx, dy: dx < 0
+        link = self.link()
+        self.assertEqual(self.events.get(timeout=5)[0], "connected")
+        link.send(net.ENTER, net.LEFT, 1, 65535)
+        link.send(net.MOTION, 5, 0)
+        link.send(net.BUTTON, 0x110, 1)
+        link.send(net.MOTION, -5, 0)             # dragging: stays there
+        link.send(net.BUTTON, 0x110, 0)
+        with self.assertRaises(queue.Empty):
+            self.events.get(timeout=0.5)
+        link.send(net.MOTION, -5, 0)
+        self.assertEqual(self.events.get(timeout=5), ("leave", None))
+        self.assertIn(("enter", net.LEFT, True, 1.0), self.injector.log)
+
+    def test_found_again_at_a_new_address(self):
+        self.allow(self.main)
+        self.addCleanup(setattr, net, "discover", net.discover)
+        net.discover = lambda *a: [{"host": LOCALHOST, "fingerprint": self.target.identity.fingerprint}]
+        self.link(peer={**self.peer, "host": "127.0.0.254.invalid"})
+        self.assertEqual(self.events.get(timeout=8), ("moved", LOCALHOST))
+        self.assertEqual(self.events.get(timeout=5)[0], "connected")
 
     def test_unpaired_controller_is_refused(self):
         for others_paired in (False, True):
@@ -262,6 +306,45 @@ class ConnectionTest(unittest.TestCase):
         link.send(net.BUTTON, 0x110, 1)
         link.send(net.MOTION, 1, 2)
         self.assertEqual(list(link.queue), [(net.MOTION, 100, 200), (net.BUTTON, 0x110, 1), (net.MOTION, 1, 2)])
+
+
+class CursorTest(unittest.TestCase):
+    def cursor(self, side, height=0.5):
+        now = [0.0]
+
+        def clock():
+            now[0] += 0.011
+            return now[0]
+
+        c = rx.Cursor(1000, 500, clock)
+        c.enter(side, True, height)
+        return c
+
+    def test_enters_at_the_edge_and_height(self):
+        self.assertEqual(self.cursor(net.LEFT, 0.0).absolute(), (0, 0))
+        self.assertEqual(self.cursor(net.RIGHT, 1.0).absolute(), (65535, 65535))
+
+    def test_goes_back_only_after_a_push(self):
+        c = self.cursor(net.LEFT)
+        self.assertFalse(c.move(-10, 0))        # a little jitter on arrival
+        self.assertFalse(c.move(30, 0))
+        self.assertFalse(c.move(-2000, 0))      # reaching the edge fast...
+        self.assertFalse(c.move(-2000, 0))
+        self.assertTrue(any(c.move(-40, 0) for _ in range(3)))   # ...and pushing on
+
+    def test_other_edges_do_not_lead_back(self):
+        c = self.cursor(net.LEFT)
+        self.assertFalse(any(c.move(500, 0) for _ in range(20)))
+        c.enter(net.NOWHERE, False, 0)
+        self.assertFalse(any(c.move(-500, 0) for _ in range(20)))
+        self.assertEqual(c.x, 0)
+
+    def test_faster_goes_further(self):
+        slow, fast = self.cursor(net.NOWHERE), self.cursor(net.NOWHERE)
+        for _ in range(20):
+            slow.move(1, 0)
+        fast.move(20, 0)
+        self.assertGreater(fast.x, slow.x)
 
 
 class WindowsKeysTest(unittest.TestCase):

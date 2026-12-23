@@ -12,10 +12,13 @@ On Windows it opens a small window instead (packaged as an .exe).
 
 import argparse
 import logging
+import math
 import os
 import signal
+import subprocess
 import sys
 import threading
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
@@ -26,19 +29,84 @@ log = logging.getLogger("magic-mouse-driver")
 BUTTONS = (0x110, 0x111, 0x112, 0x113, 0x114)   # left right middle side extra
 
 
+def outward(side, dx):
+    """How far dx goes out through the side that leads back, if there is one."""
+    return {net.LEFT: -dx, net.RIGHT: dx}.get(side)
+
+
 # --- Linux: uinput -------------------------------------------------------------
+class Cursor:
+    """Where the pointer is on this desktop. Wayland doesn't say, so the
+    receiver keeps the position itself and places the pointer absolutely."""
+
+    def __init__(self, width, height, clock=time.monotonic):
+        self.width, self.height, self.clock = width, height, clock
+        self.x, self.y = width / 2, height / 2
+        self.side, self.push = net.NOWHERE, net.Push()
+        self.last = 0.0
+
+    def enter(self, side, at_edge, height):
+        self.side, self.push = side, net.Push()
+        if at_edge and side != net.NOWHERE:
+            self.x = 0.0 if side == net.LEFT else self.width - 1.0
+            self.y = height * (self.height - 1)
+        else:
+            self.x, self.y = self.width / 2, self.height / 2
+
+    def move(self, dx, dy):
+        """True when the pointer is pushed back out."""
+        now = self.clock()
+        elapsed = min(max(now - self.last, 0.008), 0.05)
+        self.last = now
+        at_side = self.x <= 0 if self.side == net.LEFT else self.x >= self.width - 1
+        # Slow movement is precise, fast movement goes further.
+        speed = math.hypot(dx, dy) / elapsed / 1000.0   # counts per ms
+        gain = min(0.5 + speed, 1.0) if speed < 0.5 else min(1.0 + (speed - 0.5) * 0.5, 2.5)
+        self.x = min(max(self.x + dx * gain, 0.0), self.width - 1.0)
+        self.y = min(max(self.y + dy * gain, 0.0), self.height - 1.0)
+        return self.push.add(outward(self.side, dx) if at_side else None)
+
+    def absolute(self):
+        return (round(self.x / (self.width - 1) * 65535), round(self.y / (self.height - 1) * 65535))
+
+
 class LinuxInjector:
     def __init__(self):
         import magicmouse_driver as mm
         self.mm = mm
         self.mouse = mm.VirtualMouse()
+        self.pointer = mm.AbsolutePointer()
         self.keyboard = mm.VirtualKeyboard(range(1, 256), "Magic Mouse remote keyboard (magic-mouse-driver)")
         self.down = set()
+        self.cursor = None   # None: desktop size unknown, move relatively
+        self.size = None
+        threading.Thread(target=self._measure, daemon=True).start()
+
+    def _measure(self):
+        import magicmouse_edge
+        self.size = magicmouse_edge.desktop_size()
+
+    def enter(self, side, at_edge, height):
+        if self.size:   # don't make the pointer wait; a changed screen counts next time
+            size = self.size
+            threading.Thread(target=self._measure, daemon=True).start()
+        else:
+            self._measure()
+            size = self.size
+        self.cursor = Cursor(*size) if size else None
+        if self.cursor:
+            self.cursor.enter(side, at_edge, height)
+            self.pointer.place(*self.cursor.absolute())
 
     def motion(self, dx, dy):
+        if self.cursor:
+            out = self.cursor.move(dx, dy)
+            self.pointer.place(*self.cursor.absolute())
+            return out
         self.mouse.emit(self.mm.EV_REL, self.mm.REL_X, dx)
         self.mouse.emit(self.mm.EV_REL, self.mm.REL_Y, dy)
         self.mouse.syn()
+        return False
 
     def button(self, code, value):
         self.mouse.key(code, 1 if value else 0)
@@ -62,6 +130,7 @@ class LinuxInjector:
     def close(self):
         self.release_all()
         self.mouse.close()
+        self.pointer.close()
         self.keyboard.close()
 
 
@@ -134,9 +203,27 @@ class WindowsInjector:
 
         self._mouse, self._key = mouse, key
         self.keys, self.buttons = set(), set()
+        self.side, self.push = net.NOWHERE, net.Push()
+        self._user32, self._point = user32, wintypes.POINT
+
+    def _screen(self):
+        """(left, top, width, height) of all monitors together."""
+        return [self._user32.GetSystemMetrics(i) for i in (76, 77, 78, 79)]
+
+    def enter(self, side, at_edge, height):
+        self.side, self.push = side, net.Push()
+        left, top, w, h = self._screen()
+        if at_edge and side != net.NOWHERE:
+            self._user32.SetCursorPos(left if side == net.LEFT else left + w - 1, top + int(height * (h - 1)))
 
     def motion(self, dx, dy):
+        import ctypes
+        point = self._point()
+        known = self._user32.GetCursorPos(ctypes.byref(point))
         self._mouse(MOUSEEVENTF_MOVE, dx, dy)
+        left, _top, w, _h = self._screen()
+        at_side = known and (point.x <= left if self.side == net.LEFT else point.x >= left + w - 1)
+        return self.push.add(outward(self.side, dx) if at_side else None)
 
     def button(self, code, value):
         if code in WIN_BUTTONS:
@@ -196,33 +283,19 @@ def windows_app():
 
     def ask(code, name):
         answer = queue.SimpleQueue()
-        calls.put(lambda: answer.put(messagebox.askyesno(
-            "Pairing", f"{name} ingin mengontrol komputer ini.\n\nKode: {code[:3]} {code[3:]}\n\n"
-                       "Apakah kode yang sama tampil di sana?", default="no", parent=root)))
+        calls.put(lambda: root.attributes("-topmost", True) or answer.put(messagebox.askyesno(
+            "Hubungkan", f"{name} ingin mengontrol komputer ini.\n\nKode: {code[:3]} {code[3:]}\n\n"
+                       "Apakah kode yang sama tampil di sana?", default="no", parent=root)) or root.attributes("-topmost", False))
         return answer.get()
-
-    def pair():
-        pair_button.config(state="disabled")
-        status.set("Mode pairing (2 menit). Di komputer Linux: Magic Mouse > Perangkat lain > Tambah.")
-
-        def work():
-            try:
-                peer = net.accept_pairing(identity, store, ask)
-                text = f"{peer['name']} berhasil di-pair" if peer else "Waktu pairing habis"
-            except (OSError, net.PairingError) as e:
-                text = f"Pairing gagal: {e}"
-            calls.put(lambda: (status.set(text), pair_button.config(state="normal"), refresh()))
-
-        threading.Thread(target=work, daemon=True).start()
 
     def remove():
         for i in listing.curselection():
             store.remove("controller", peers[i]["fingerprint"])
         refresh()
 
-    pair_button = ttk.Button(buttons, text="Pairing baru", command=pair)
-    pair_button.pack(side="left")
-    ttk.Button(buttons, text="Hapus", command=remove).pack(side="left", padx=8)
+    ttk.Button(buttons, text="Hapus", command=remove).pack(side="left")
+    ready = "Siap. Di komputer Linux, buka Magic Mouse > Perangkat, lalu pilih komputer ini."
+    status.set(ready)
 
     def pump():
         while not calls.empty():
@@ -231,12 +304,21 @@ def windows_app():
 
     try:
         receiver = net.Receiver(identity, store, WindowsInjector(), on_status=lambda name: calls.put(
-            lambda: status.set(f"Dikontrol oleh {name}" if name else "Menunggu koneksi")))
+            lambda: status.set(f"Dikontrol oleh {name}" if name else ready)))
     except OSError as e:
         messagebox.showerror("Magic Mouse Receiver", f"Tidak bisa membuka port {net.PORT}: {e}")
         return 1
     server = threading.Thread(target=receiver.serve_forever, daemon=True)
     server.start()
+
+    def pairing():
+        try:
+            net.accept_pairing(identity, store, ask, lambda: receiver.stopping,
+                               on_paired=lambda peer: calls.put(refresh))
+        except OSError as e:
+            calls.put(lambda e=e: status.set(f"Pairing tidak tersedia: {e}"))
+
+    threading.Thread(target=pairing, daemon=True).start()
     refresh()
     pump()
     root.mainloop()
@@ -251,14 +333,27 @@ def pair_on_terminal(identity, store):
         print(f"\n{name} ingin mengontrol perangkat ini.\nKode: {code[:3]} {code[3:]}")
         return input("Apakah kode yang sama tampil di sana? [y/T] ").strip().lower() in ("y", "ya", "yes")
 
-    print("Mode pairing aktif 2 menit. Di perangkat utama: Magic Mouse > Perangkat lain > Tambah.")
+    print("Menunggu 2 menit. Di komputer utama: Magic Mouse > Perangkat, lalu pilih komputer ini.")
     try:
         peer = net.accept_pairing(identity, store, ask)
     except (OSError, net.PairingError) as e:
         print(f"Pairing gagal: {e}", file=sys.stderr)
+        if isinstance(e, OSError):
+            print("Kalau receiver sedang berjalan: systemctl --user stop magic-mouse-receiver", file=sys.stderr)
         return 1
     print(f"{peer['name']} berhasil di-pair." if peer else "Waktu pairing habis.")
     return 0 if peer else 1
+
+
+def ask_in_window(code, name):
+    """Show the pairing question on the desktop, from the background service."""
+    import magicmouse_edge
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "magicmouse_ask.py")
+    try:
+        return subprocess.run([sys.executable, script, code, name], env=magicmouse_edge.session_env(),
+                              timeout=net.PAIR_WINDOW - 5, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def main():
@@ -289,6 +384,15 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: receiver.stop())
     log.info("listening on port %d", receiver.port)
+    if sys.platform != "win32":
+        def pairing():
+            try:
+                net.accept_pairing(identity, store, ask_in_window, lambda: receiver.stopping,
+                                   on_paired=lambda peer: log.info("paired with %s", peer["name"]))
+            except OSError as e:
+                log.error("pairing is not available: %s", e)
+
+        threading.Thread(target=pairing, daemon=True).start()
     try:
         receiver.serve_forever()
     finally:

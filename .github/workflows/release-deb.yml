@@ -35,7 +35,7 @@ jobs:
             apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /deb/*.deb >/dev/null
             magic-mouse-driver --version
             magic-mouse-receiver list
-            python3 -c "import sys; sys.path.insert(0, \"/usr/lib/magic-mouse-driver\"); import magicmouse_settings, magicmouse_remote as r; r.Identity()"
+            python3 -c "import sys; sys.path.insert(0, \"/usr/lib/magic-mouse-driver\"); import magicmouse_settings, magicmouse_edge, magicmouse_ask, magicmouse_remote as r; r.Identity()"
             systemctl --global is-enabled magic-mouse-driver.service
             test ! -e /etc/udev/rules.d/71-magic-mouse-remote.rules
             if systemctl --global is-enabled magic-mouse-receiver.service; then exit 1; fi'

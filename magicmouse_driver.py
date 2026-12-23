@@ -14,7 +14,7 @@ Pointer motion and buttons are forwarded untouched. Pure stdlib, no root
 needed as long as the user may read /dev/input/event* and write /dev/uinput.
 """
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 
 import argparse
 import errno
@@ -61,6 +61,8 @@ UI_DEV_SETUP = _ioc(_IOC_WRITE, "U", 3, 92)
 UI_SET_EVBIT = _ioc(_IOC_WRITE, "U", 100, 4)
 UI_SET_KEYBIT = _ioc(_IOC_WRITE, "U", 101, 4)
 UI_SET_RELBIT = _ioc(_IOC_WRITE, "U", 102, 4)
+UI_SET_ABSBIT = _ioc(_IOC_WRITE, "U", 103, 4)
+UI_ABS_SETUP = _ioc(_IOC_WRITE, "U", 4, 28)
 
 
 def EVIOCGBIT(ev, length):
@@ -122,8 +124,13 @@ class Config:
     swipe_left: str = "super+pagedown"   # fingers move left  -> workspace on the right
     swipe_right: str = "super+pageup"    # fingers move right -> workspace on the left
 
+    # Double tap (without clicking), one or two fingers -> action; empty = off.
+    double_tap_one: str = "super+alt+8"  # GNOME's magnifier: zoom in at the pointer, or back out
+    double_tap_two: str = "super"        # GNOME's overview of all windows
+    double_tap_gap: float = 0.35         # s; longest pause between the two taps
+
     # While another device is being controlled: go to the next one, then back here.
-    # "remote:next" and "remote:local" also work as swipe actions.
+    # "remote:next" and "remote:local" also work as swipe and double tap actions.
     remote_shortcut: str = "super+ctrl+m"
 
     device: str = ""                 # force an event node, e.g. /dev/input/event18
@@ -235,15 +242,74 @@ def save_config(path, cfg, template=None):
 
 # --- scroll engine (pure logic, no I/O) --------------------------------------
 class Touch:
-    __slots__ = ("x", "y", "px", "py", "ax", "ay", "at", "t0", "active", "grip", "spent")
+    __slots__ = ("x", "y", "px", "py", "ax", "ay", "at", "t0", "active", "grip", "spent", "x0", "y0", "tap")
 
     def __init__(self):
         self.x = self.y = self.px = self.py = None
         self.ax = self.ay = self.at = self.t0 = 0.0
         self.active = self.grip = self.spent = False
+        self.x0 = self.y0 = 0.0
+        self.tap = True      # could still turn out to be a tap
 
     def anchor(self, t):
         self.ax, self.ay, self.at = self.x, self.y, t
+
+
+TAP_TIME = 0.2      # s; a finger that stays down longer isn't tapping
+TAP_TRAVEL = 40.0   # surface units a tapping finger may slide
+TAP_SPREAD = 300.0  # surface units between the two taps
+TAP_QUIET = 0.3     # s without taps around a click
+
+
+class DoubleTap:
+    """Recognises two quick light taps in the same place, with one or two fingers."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.fired = 0          # number of fingers once it happens; consumer clears it
+        self.lifted = []        # touches that ended since the last frame
+        self.group = []         # fingers of the tap that is going on
+        self.open = self.spoiled = False
+        self.previous = None    # (fingers, x, time) of a finished first tap
+        self.quiet_until = 0.0
+
+    def frame(self, t, touches, gap, disturbed):
+        lifted, self.lifted = self.lifted, []
+        for touch in [*touches, *lifted]:
+            # A gripping finger is no tap, and a finger already found to be
+            # resting doesn't get in the way of others that tap.
+            if touch.px is None or touch.grip or not touch.tap:
+                continue
+            if not self.open:
+                self.open, self.spoiled, self.group = True, False, []
+            if (touch.active or touch.spent or t - touch.t0 > TAP_TIME
+                    or math.hypot(touch.px - touch.x0, touch.py - touch.y0) > TAP_TRAVEL):
+                touch.tap = False
+                self.spoiled = True
+        for touch in lifted:
+            if touch.px is not None and not touch.grip and touch.tap:
+                self.group.append(touch)
+        waiting = any(tc.tap and not tc.grip and tc.px is not None for tc in touches)
+        if disturbed:
+            self.quiet_until = t + TAP_QUIET
+        if t < self.quiet_until:
+            self.previous = None
+            self.spoiled = True
+        if not self.open or waiting:
+            return
+        self.open = False
+        if self.spoiled or len(self.group) not in (1, 2):
+            self.previous = None
+            return
+        fingers = len(self.group)
+        x = sum(tc.x0 for tc in self.group) / fingers
+        start = min(tc.t0 for tc in self.group)
+        before, self.previous = self.previous, (fingers, x, t)
+        if before and before[0] == fingers and start - before[2] <= gap and abs(x - before[1]) <= TAP_SPREAD:
+            self.fired = fingers
+            self.previous = None   # a third tap starts over
 
 
 class ScrollEngine:
@@ -260,6 +326,8 @@ class ScrollEngine:
         self.buttons_down = False
         self.inertia = None  # [v_vertical, v_horizontal, last_tick_time]
         self.swipe = None    # "left" / "right" once a two-finger swipe fires; consumer clears it
+        self.taps = DoubleTap()
+        self._clicked = False
         self._new_touch = False
         self._lifted = False
         self._in_gesture = False
@@ -279,12 +347,14 @@ class ScrollEngine:
 
     def reset(self):
         self.touches.clear()
+        self.taps.reset()
         self.inertia = None
         self._in_gesture = False
         self._new_touch = self._lifted = False
 
     def set_buttons_down(self, down):
         self.buttons_down = down
+        self._clicked = True
         if down:
             self.inertia = None
 
@@ -294,8 +364,9 @@ class ScrollEngine:
         elif code == ABS_MT_TRACKING_ID:
             if value < 0:
                 touch = self.touches.pop(self.slot, None)
-                if touch is not None and touch.active:
-                    self._lifted = True
+                if touch is not None:
+                    self._lifted = self._lifted or touch.active
+                    self.taps.lifted.append(touch)
             else:
                 self.touches[self.slot] = Touch()
                 self._new_touch = True
@@ -313,6 +384,7 @@ class ScrollEngine:
     def frame(self, t):
         """Call on every SYN_REPORT. Returns (vertical, horizontal) deltas."""
         cfg = self.cfg
+        stopped_glide = self._new_touch and self.inertia is not None
         if self._new_touch:
             self._new_touch = False
             self.inertia = None  # touching the surface stops the glide
@@ -327,7 +399,7 @@ class ScrollEngine:
             if x is None or y is None:
                 continue
             if touch.px is None:
-                touch.px, touch.py = x, y
+                touch.px, touch.py = touch.x0, touch.y0 = x, y
                 touch.t0 = t
                 touch.grip = not cfg.zone_left <= x <= cfg.zone_right
                 touch.anchor(t)
@@ -353,6 +425,10 @@ class ScrollEngine:
             m = dx * dx + dy * dy
             if m > best:  # the fastest finger drives; resting ones don't dilute
                 best, sx, sy = m, dx, dy
+
+        self.taps.frame(t, self.touches.values(), cfg.double_tap_gap,
+                        moving or self.buttons_down or self._clicked or stopped_glide)
+        self._clicked = False
 
         lifted, self._lifted = self._lifted, False
         if best >= 0 and cfg.swipe and self._swiping():
@@ -616,6 +692,36 @@ class VirtualKeyboard:
         os.close(self.fd)
 
 
+class AbsolutePointer:
+    """Places the pointer at a position on the desktop, 0..65535 each way."""
+
+    def __init__(self):
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
+        fcntl.ioctl(self.fd, UI_SET_KEYBIT, BTN_LEFT)   # without a button it isn't seen as a mouse
+        fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_ABS)
+        for axis in (0, 1):   # ABS_X, ABS_Y
+            fcntl.ioctl(self.fd, UI_SET_ABSBIT, axis)
+            fcntl.ioctl(self.fd, UI_ABS_SETUP, struct.pack("HHiiiiii", axis, 0, 0, 0, 65535, 0, 0, 0))
+        name = b"Magic Mouse remote pointer (magic-mouse-driver)"
+        fcntl.ioctl(self.fd, UI_DEV_SETUP, struct.pack("HHHH80sI", BUS_VIRTUAL, 0x1209, 0x4D50, 1, name, 0))
+        fcntl.ioctl(self.fd, UI_DEV_CREATE)
+
+    def place(self, x, y):
+        try:
+            os.write(self.fd, EVENT.pack(0, 0, EV_ABS, 0, x) + EVENT.pack(0, 0, EV_ABS, 1, y)
+                     + EVENT.pack(0, 0, EV_SYN, SYN_REPORT, 0))
+        except BlockingIOError:
+            pass
+
+    def close(self):
+        try:
+            fcntl.ioctl(self.fd, UI_DEV_DESTROY)
+        except OSError:
+            pass
+        os.close(self.fd)
+
+
 class NullMouse:
     """Output used by --dry-run."""
 
@@ -790,6 +896,17 @@ class Driver:
             self.stats[1] += h
             self.stats_t = time.monotonic()
 
+    def _act(self, gesture, action):
+        """Run a gesture's action: a key combo or "remote:next" / "remote:local"."""
+        if not action:
+            return
+        log.info("%s -> %s", gesture, action)
+        if action.startswith("remote:"):
+            if self.remote:
+                self.remote.action(action.removeprefix("remote:"))
+        elif self.keys is not None:
+            self.keys.tap(action)
+
     def _handle(self, data):
         engine, out = self.engine, self.out
         for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
@@ -800,6 +917,9 @@ class Driver:
                 if code in (REL_X, REL_Y):
                     out.emit(EV_REL, code, value)
                     engine.pointer_motion(value)
+                    if code == REL_X and self.remote and not self.buttons:
+                        if self.remote.push(value):   # over the edge, to another device
+                            out = self.out
                 elif code == REL_WHEEL_HI_RES:  # kernel's own scroll: replaced by ours
                     self.stats[2] += value
                 elif code == REL_HWHEEL_HI_RES:
@@ -814,15 +934,14 @@ class Driver:
                     v, h = engine.frame(sec + usec / 1e6)
                     self._scroll(v, h)
                     if engine.swipe:
-                        combo = self.cfg.swipe_left if engine.swipe == "left" else self.cfg.swipe_right
-                        log.info("swipe %s -> %s", engine.swipe, combo)
+                        self._act(f"swipe {engine.swipe}",
+                                  self.cfg.swipe_left if engine.swipe == "left" else self.cfg.swipe_right)
                         engine.swipe = None
-                        if combo.startswith("remote:"):
-                            if self.remote:
-                                self.remote.action(combo.removeprefix("remote:"))
-                                out = self.out
-                        elif self.keys is not None and combo:
-                            self.keys.tap(combo)
+                    if engine.taps.fired:
+                        fingers, engine.taps.fired = engine.taps.fired, 0
+                        self._act(f"double tap, {fingers} finger(s)",
+                                  self.cfg.double_tap_one if fingers == 1 else self.cfg.double_tap_two)
+                    out = self.out   # an action may have switched to another device
                     out.syn()
                 elif code == SYN_DROPPED:
                     engine.reset()

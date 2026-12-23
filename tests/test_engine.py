@@ -214,6 +214,103 @@ class EngineTest(unittest.TestCase):
         self.assertIsNone(s.engine.swipe)
         self.assertGreater(s.h, 100)
 
+    # --- double tap ---
+    def tap(self, s, *xs, frames=5, dx=0):
+        for slot, x in enumerate(xs):
+            s.down(slot, x, 200)
+        for i in range(frames):
+            for slot, x in enumerate(xs):
+                s.move(slot, x + dx * i, 200)
+        for slot in range(len(xs)):
+            s.up(slot)
+
+    def wait(self, s, seconds):
+        for _ in range(int(seconds / DT)):
+            s.frame()
+
+    def double(self, s, *xs, pause=0.12, **kw):
+        self.tap(s, *xs, **kw)
+        self.wait(s, pause)
+        self.tap(s, *xs, **kw)
+        fired, s.engine.taps.fired = s.engine.taps.fired, 0
+        return fired
+
+    def test_double_tap_counts_fingers_without_scrolling(self):
+        s = Sim()
+        self.assertEqual(self.double(s, 0), 1)
+        self.wait(s, 1)
+        self.assertEqual(self.double(s, -150, 250), 2)
+        self.assertEqual((s.v, s.h), (0, 0))
+
+    def test_what_is_not_a_double_tap(self):
+        self.assertEqual(self.double(Sim(), 0, pause=0.6), 0)          # too far apart in time
+        self.assertEqual(self.double(Sim(), 0, frames=30), 0)          # held down
+        self.assertEqual(self.double(Sim(), 0, dx=30), 0)              # short flicks
+        self.assertEqual(self.double(Sim(), -900), 0)                  # gripping the side
+        self.assertEqual(self.double(Sim(), -300, 0, 300), 0)          # three fingers
+        s = Sim()
+        self.tap(s, 0)
+        self.assertEqual(s.engine.taps.fired, 0)
+        self.wait(s, 0.1)
+        self.tap(s, -150, 250)                                         # one finger, then two
+        self.assertEqual(s.engine.taps.fired, 0)
+
+    def test_third_tap_starts_over(self):
+        s = Sim()
+        self.assertEqual(self.double(s, 0), 1)
+        self.wait(s, 0.1)
+        self.tap(s, 0)
+        self.assertEqual(s.engine.taps.fired, 0)
+
+    def test_double_click_is_not_a_double_tap(self):
+        s = Sim()
+        for _ in range(2):
+            s.down(0, 0, 200)
+            s.engine.set_buttons_down(True)
+            s.move(0, 0, 200)
+            s.engine.set_buttons_down(False)
+            s.move(0, 0, 200)
+            s.up(0)
+            self.wait(s, 0.1)
+        self.tap(s, 0)
+        self.wait(s, 0.1)
+        self.assertEqual(s.engine.taps.fired, 0)
+
+    def test_moving_mouse_and_stopping_a_glide_are_not_taps(self):
+        s = Sim()
+        self.tap(s, 0)
+        for _ in range(8):
+            s.engine.pointer_motion(20)
+            s.frame()
+        self.tap(s, 0)
+        self.assertEqual(s.engine.taps.fired, 0)
+        s = Sim()
+        s.swipe(0, 0, 500, 0, -40, 10)
+        s.up(0)
+        self.assertIsNotNone(s.engine.inertia)
+        self.assertEqual(self.double(s, 0), 0)
+
+    def test_double_tap_beside_a_resting_finger(self):
+        s = Sim()
+        s.down(3, 400, 300)
+        self.wait(s, 0.5)
+        self.assertEqual(self.double(s, 0), 1)
+
+    def test_actions(self):
+        class Keys:
+            sent = []
+            def tap(self, combo): self.sent.append(combo)
+
+        class Remote:
+            sent = []
+            def action(self, name): self.sent.append(name)
+
+        driver = mm.Driver.__new__(mm.Driver)
+        driver.keys, driver.remote = Keys(), Remote()
+        for action in ("super", "", "remote:next"):
+            driver._act("test", action)
+        self.assertEqual((Keys.sent, Remote.sent), (["super"], ["next"]))
+
     def test_invert(self):
         s = Sim(Config(invert_y=True, invert_x=True))
         s.swipe(0, 0, 500, 0, -15, 20)

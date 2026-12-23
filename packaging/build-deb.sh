@@ -19,7 +19,7 @@ install -d "$LIB" "$DOC" "$STAGE/usr/bin" "$STAGE/DEBIAN" "$SHARE/$PKG" \
     "$SHARE/applications" "$SHARE/icons/hicolor/scalable/apps"
 
 install -m 755 "$ROOT/magicmouse_driver.py" "$ROOT/magicmouse_settings.py" \
-    "$ROOT/magicmouse_receiver.py" "$ROOT/packaging/keyboard-access" "$LIB/"
+    "$ROOT/magicmouse_receiver.py" "$ROOT/magicmouse_edge.py" "$ROOT/magicmouse_ask.py" "$ROOT/packaging/keyboard-access" "$LIB/"
 install -m 644 "$ROOT/magicmouse_remote.py" "$ROOT/magicmouse_switch.py" \
     "$ROOT/magicmouse_settings_remote.py" "$ROOT/config.example.toml" "$LIB/"
 for name in driver settings receiver; do
