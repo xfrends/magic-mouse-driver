@@ -19,6 +19,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 import magicmouse_driver as mm  # noqa: E402
+from magicmouse_settings_remote import RemotePage  # noqa: E402
 
 APP_ID = "io.github.xfrends.MagicMouseDriver"
 SERVICE = "magic-mouse-driver.service"
@@ -85,9 +86,9 @@ PAGES = [
 ]
 
 
-def systemctl(*args):
+def systemctl(*args, service=SERVICE):
     try:
-        r = subprocess.run(["systemctl", "--user", *args, SERVICE],
+        r = subprocess.run(["systemctl", "--user", *args, service],
                            capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
@@ -122,6 +123,8 @@ def short_log_line(line):
 
 
 def combo_ok(combo):
+    if combo.strip() in ("remote:next", "remote:local"):
+        return True
     keys = [k.strip().lower() for k in combo.split("+")]
     return all(k in mm.KEY_CODES for k in keys) if combo.strip() else True
 
@@ -129,7 +132,7 @@ def combo_ok(combo):
 class SettingsWindow(Adw.ApplicationWindow):
     def __init__(self, app, path):
         super().__init__(application=app, title="Magic Mouse")
-        self.set_default_size(620, 760)
+        self.set_default_size(780, 760)
         self.path = path
         self.cfg = mm.load_config(path)
         self.setters = {}
@@ -148,6 +151,8 @@ class SettingsWindow(Adw.ApplicationWindow):
                     group.add(self.make_row(*spec))
                 page.add(group)
             stack.add_titled_with_icon(page, name, title, icon)
+        self.remote_page = RemotePage(self, systemctl)
+        stack.add_titled_with_icon(self.remote_page, "remote", "Perangkat lain", "network-workgroup-symbolic")
         stack.add_titled_with_icon(self.make_driver_page(), "driver", "Driver", "emblem-system-symbolic")
 
         header = Adw.HeaderBar()
@@ -335,6 +340,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         if enabled == "not-found":
             self.service_row.set_subtitle("Service belum terpasang (install.sh atau paket .deb)")
         self.refresh_log()
+        self.remote_page.refresh()
         return GLib.SOURCE_CONTINUE
 
     def refresh_log(self):

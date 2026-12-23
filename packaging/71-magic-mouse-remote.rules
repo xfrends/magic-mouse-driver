@@ -1,0 +1,7 @@
+# Lets the user at the seat read the keyboards, so the Magic Mouse driver can
+# send them to another device. Copied to /etc/udev/rules.d only after the user
+# allows it in the Magic Mouse app; "Cabut izin" there removes it again.
+#
+# SECURITY: every program that user runs can then read all keystrokes,
+# passwords included.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"

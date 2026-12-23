@@ -166,6 +166,67 @@ Aksi swipe default adalah shortcut workspace GNOME (`super+pagedown` /
 `super+pageup`). Untuk desktop lain, ganti dengan shortcut yang sesuai, mis.
 `"ctrl+alt+right"`.
 
+## Perangkat lain (kontrol lewat jaringan)
+
+Pakai Magic Mouse dan keyboard dari perangkat utama (Linux) di komputer lain di
+jaringan yang sama: pointer, klik, scroll halus dengan momentum, swipe, dan
+mengetik. Tujuannya bisa Linux atau Windows.
+
+**1. Pasang**
+
+- Linux, perangkat utama maupun tujuan: paket .deb yang sama,
+  `sudo apt install ./magic-mouse-driver_*.deb`
+- Tujuan Windows: jalankan `magic-mouse-receiver.exe` dari Releases dan izinkan
+  di firewall untuk jaringan privat. Kontrol aktif selama jendelanya terbuka.
+- Dari source: `sudo apt install python3-cryptography`, lalu `./install.sh` di
+  kedua perangkat.
+
+Setelah memperbarui driver, mulai ulang dari tab **Driver**.
+
+**2. Pairing**
+
+1. Di tujuan, buka **Magic Mouse → Perangkat lain → Pairing baru** (Windows:
+   tombol **Pairing baru**; tanpa layar: `magic-mouse-receiver pair`).
+2. Di perangkat utama, buka **Perangkat lain → Tambah**, lalu pilih tujuannya.
+3. Pastikan kode 6 digit di kedua layar **sama**, lalu konfirmasi di keduanya.
+4. Di perangkat utama, pilih apakah keyboard ikut diizinkan atau hanya mouse.
+5. Di tujuan Linux, nyalakan **Terima kontrol** (secara default mati).
+
+**3. Berpindah**
+
+- Tekan **Pasang** di bagian Shortcut, lalu pakai `super+ctrl+m` untuk pindah ke
+  perangkat berikutnya dan akhirnya kembali ke sini.
+- Bisa juga lewat swipe: isi aksi swipe dengan `remote:next`, atau lewat
+  terminal: `magic-mouse-driver ctl next|local|status`.
+- **Ctrl+Alt+Shift+Esc selalu kembali ke perangkat utama.** Koneksi yang putus
+  atau tidak menjawab selama 3 detik juga mengembalikan kontrol.
+
+Pointer tidak bisa pindah lewat tepi layar, karena GNOME Wayland tidak memberi
+tahu aplikasi di mana posisi pointer.
+
+### Keamanan
+
+- Koneksi memakai TLS 1.3 dengan sertifikat di kedua sisi. Hanya sertifikat yang
+  disimpan saat pairing yang diterima, dan pairing berlaku satu arah.
+- Kode pairing melindungi dari penyadap di tengah jaringan. Kalau kodenya
+  berbeda, batalkan.
+- **Akses keyboard baru aktif setelah kamu mengizinkannya** di halaman
+  **Perangkat lain** (diminta password admin sekali). Izin ini berlaku untuk
+  semua program yang dijalankan user yang sedang login, jadi program-program itu
+  bisa membaca semua ketikan, termasuk password. Tanpa izin ini hanya mouse yang
+  ikut pindah. Cabut lewat **Cabut izin**; menghapus paket juga mencabutnya.
+  Pemasangan dari source memakai grup `input`, yang dampaknya sama.
+- Perangkat yang di-pair bisa mengetik apa pun di tujuan. Hapus pairing yang
+  tidak dipakai lagi; koneksi yang sedang berjalan ikut terputus.
+- Port: TCP 24810 (kontrol), serta TCP dan UDP 24811 (hanya selama mode pairing).
+
+### Batasan
+
+- Windows: jendela yang berjalan sebagai administrator dan layar UAC tidak bisa
+  dikontrol. Untuk natural scrolling, nyalakan **Balik arah scroll**.
+- Tidak ada berbagi clipboard. Jika alamat IP tujuan berubah, perbarui di
+  daftar perangkat.
+
 ## Troubleshooting
 
 | Gejala | Yang dicek |
@@ -216,6 +277,10 @@ sendiri.
 ```
 magicmouse_driver.py     driver (satu file)
 magicmouse_settings.py   aplikasi pengaturan (GTK 4 / libadwaita)
+magicmouse_settings_remote.py  halaman "Perangkat lain"
+magicmouse_remote.py     protokol, pairing, koneksi (Linux dan Windows)
+magicmouse_switch.py     perpindahan perangkat dan grab keyboard
+magicmouse_receiver.py   receiver di perangkat tujuan (Linux dan Windows)
 config.example.toml      semua opsi + default
 systemd/                 template unit user service
 packaging/               udev rule, .desktop, ikon, skrip build .deb
@@ -224,7 +289,8 @@ tests/                   unit test logika gesture dan penulisan config
 ```
 
 Rilis: naikkan `__version__` di `magicmouse_driver.py`, lalu push tag
-`v<versi>`; GitHub Actions membangun .deb dan mengunggahnya ke Releases.
+`v<versi>`; GitHub Actions membangun .deb dan receiver Windows
+(.exe), lalu mengunggahnya ke Releases.
 
 ```bash
 python3 -m unittest discover -s tests

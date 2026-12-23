@@ -1,0 +1,44 @@
+#!/usr/bin/python3 -I
+"""Grants or revokes keyboard access for the user at the seat. Runs as root,
+through pkexec from the Magic Mouse app: keyboard-access grant|revoke"""
+
+import glob
+import os
+import shutil
+import subprocess
+import sys
+
+SOURCE = "/usr/share/magic-mouse-driver/71-magic-mouse-remote.rules"
+RULE = "/etc/udev/rules.d/71-magic-mouse-remote.rules"
+
+
+def udevadm(*args):
+    return subprocess.run(["/usr/bin/udevadm", *args], capture_output=True, text=True, check=False).stdout
+
+
+def main():
+    if sys.argv[1:] == ["grant"]:
+        os.makedirs(os.path.dirname(RULE), exist_ok=True)
+        shutil.copyfile(SOURCE, RULE)
+        os.chmod(RULE, 0o644)
+    elif sys.argv[1:] == ["revoke"]:
+        if os.path.exists(RULE):
+            os.unlink(RULE)
+    else:
+        sys.exit("usage: keyboard-access grant|revoke")
+
+    udevadm("control", "--reload-rules")
+    if sys.argv[1] == "revoke":
+        # udev doesn't take back access it already gave; drop it here. Rules
+        # from other software put theirs back in the trigger below.
+        for node in glob.glob("/dev/input/event*"):
+            if "ID_INPUT_KEYBOARD=1" in udevadm("info", "-q", "property", "-n", node).splitlines():
+                try:
+                    os.removexattr(node, "system.posix_acl_access")
+                except OSError:   # had no extra access
+                    pass
+    udevadm("trigger", "--subsystem-match=input", "--property-match=ID_INPUT_KEYBOARD=1")
+    udevadm("settle", "--timeout=5")
+
+
+main()

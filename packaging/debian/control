@@ -3,7 +3,9 @@ Version: @VERSION@
 Architecture: all
 Maintainer: Frendi Triarista <xfrends@users.noreply.github.com>
 Installed-Size: @SIZE@
-Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, systemd, udev
+Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, python3-cryptography, pkexec, systemd, udev
+Conflicts: magic-mouse-remote, magic-mouse-receiver
+Replaces: magic-mouse-remote, magic-mouse-receiver
 Section: utils
 Priority: optional
 Homepage: https://xfrends.github.io/magic-mouse-driver/
@@ -15,3 +17,7 @@ Description: smooth scrolling and swipe gestures for the Apple Magic Mouse
  .
  Runs as a systemd user service for every desktop user and includes the
  "Magic Mouse" settings app (GTK 4 / libadwaita).
+ .
+ The mouse and keyboard can also control other paired Linux or Windows devices
+ on the network. Reading the keyboard for that, and letting this device be
+ controlled, are both off until the user allows them in the app.

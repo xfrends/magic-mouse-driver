@@ -53,5 +53,12 @@ swipe_distance = 250.0         # jarak (unit) yang harus ditempuh kedua jari
 swipe_left = "super+pagedown"  # jari ke kiri  -> workspace di kanan (seperti touchpad)
 swipe_right = "super+pageup"   # jari ke kanan -> workspace di kiri
 
+# --- Perangkat lain ----------------------------------------------------------
+# Saat mengontrol perangkat lain: pindah ke perangkat berikutnya, lalu kembali
+# ke sini. Dari perangkat ini, shortcut yang sama dipasang di GNOME lewat
+# aplikasi Magic Mouse. ctrl+alt+shift+esc selalu kembali ke perangkat ini.
+# "remote:next" dan "remote:local" bisa juga dipakai sebagai aksi swipe.
+remote_shortcut = "super+ctrl+m"
+
 # --- Device ------------------------------------------------------------------
 device = ""              # paksa node tertentu, mis. "/dev/input/event18"; kosong = auto

@@ -23,6 +23,9 @@ mkdir -p "$UNIT_DIR" "$CONF_DIR"
 [[ -f "$CONF_DIR/config.toml" ]] || cp "$DIR/config.example.toml" "$CONF_DIR/config.toml"
 sed "s|@DIR@|$DIR|g" "$DIR/systemd/magic-mouse-driver.service" > "$UNIT_DIR/magic-mouse-driver.service"
 
+# Receiver for being controlled by another device; off until enabled in the app.
+sed "s|@DIR@|$DIR|g" "$DIR/systemd/magic-mouse-receiver.service" > "$UNIT_DIR/magic-mouse-receiver.service"
+
 # Settings app in the app menu (needs python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1).
 APP_ID=io.github.xfrends.MagicMouseDriver
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
