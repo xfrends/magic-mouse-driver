@@ -170,6 +170,19 @@ class Channel:
                 raise ConnectionError("closed by the other device")
             frames += self.parser.feed(data)
 
+    def finish(self, timeout=0.5):
+        """Close our direction and wait for the other side to do the same.
+        Closing with unread data would reset the connection, and the other
+        side could lose the last frames."""
+        try:
+            self.sock.settimeout(timeout)
+            self.sock.shutdown(socket.SHUT_WR)
+            deadline = time.monotonic() + timeout
+            while self.sock.recv(4096) and time.monotonic() < deadline:
+                pass
+        except OSError:
+            pass
+
     def wait(self, extra=(), timeout=None):
         """Sleep until there is something to do; returns the readable extras."""
         r, _w, _x = select.select([self.sock, *extra], [self.sock] if self.out else [], [], timeout)
@@ -529,14 +542,18 @@ class Link(threading.Thread):
         close_by = None
         greeted = False
         while True:
+            # Read before the queue: whatever was sent before close() is then
+            # certainly in this round.
+            closing = self.closing
             with self.lock:
                 while self.queue:
                     chan.send(encode(*self.queue.popleft()))
             chan.flush()
             now = time.monotonic()
-            if self.closing:
+            if closing:
                 close_by = close_by or now + 0.5
                 if not chan.out or now > close_by:
+                    chan.finish()
                     return
             if now - last_heard > DEAD_AFTER:
                 raise ConnectionError("no answer")
@@ -544,7 +561,7 @@ class Link(threading.Thread):
                 chan.send(encode(PING))
                 next_ping = now + PING_INTERVAL
                 continue
-            if chan.wait([self.wake_r], 0.05 if self.closing else next_ping - now):
+            if chan.wait([self.wake_r], 0.05 if closing else next_ping - now):
                 try:
                     while self.wake_r.recv(4096):
                         pass
