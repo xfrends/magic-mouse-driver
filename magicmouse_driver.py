@@ -14,6 +14,8 @@ Pointer motion and buttons are forwarded untouched. Pure stdlib, no root
 needed as long as the user may read /dev/input/event* and write /dev/uinput.
 """
 
+__version__ = "0.3.1"
+
 import argparse
 import errno
 import fcntl
@@ -120,6 +122,10 @@ class Config:
     swipe_left: str = "super+pagedown"   # fingers move left  -> workspace on the right
     swipe_right: str = "super+pageup"    # fingers move right -> workspace on the left
 
+    # While another device is being controlled: go to the next one, then back here.
+    # "remote:next" and "remote:local" also work as swipe actions.
+    remote_shortcut: str = "super+ctrl+m"
+
     device: str = ""                 # force an event node, e.g. /dev/input/event18
 
 
@@ -151,6 +157,80 @@ def load_config(path):
             continue
         setattr(cfg, key, value)
     return cfg
+
+
+def format_value(value):
+    """A Config value as a TOML literal."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return repr(round(value, 6))
+    s = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + "".join(c if c >= " " else f"\\u{ord(c):04x}" for c in s) + '"'
+
+
+def _split_comment(rest):
+    """Split 'value   # comment' at the first '#' outside a string."""
+    quote = None
+    escaped = False
+    for i, c in enumerate(rest):
+        if quote:
+            if escaped:
+                escaped = False
+            elif c == "\\" and quote == '"':
+                escaped = True
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == "#":
+            return rest[:i], rest[i:]
+    return rest, ""
+
+
+def render_config(text, cfg):
+    """Rewrite the values of an existing config.toml text to match cfg.
+
+    Comments, ordering and layout are kept; keys missing from the text are
+    appended at the end, and unknown keys are left alone.
+    """
+    values = {f.name: getattr(cfg, f.name) for f in fields(Config)}
+    seen = set()
+    out = []
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        key, sep, rest = stripped.partition("=")
+        key = key.strip()
+        if sep and key in values and not stripped.startswith("#"):
+            seen.add(key)
+            value, comment = _split_comment(rest)
+            head = line[: len(line) - len(stripped)] + stripped[: stripped.index("=") + 1]
+            head += rest[: len(rest) - len(rest.lstrip())] + format_value(values[key])
+            if comment:
+                column = len(line) - len(comment)
+                head = head.ljust(column - 1) + " " + comment
+            line = head
+        out.append(line)
+    missing = [k for k in values if k not in seen]
+    if missing:
+        if out and out[-1].strip():
+            out.append("")
+        out.extend(f"{k} = {format_value(values[k])}" for k in missing)
+    return "\n".join(out) + "\n"
+
+
+def save_config(path, cfg, template=None):
+    """Write cfg to path, keeping the existing file's comments (or template's)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = template or ""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(render_config(text, cfg))
+    os.replace(tmp, path)
 
 
 # --- scroll engine (pure logic, no I/O) --------------------------------------
@@ -492,27 +572,37 @@ KEY_CODES = {
 }
 
 
+def parse_combo(combo):
+    """Key codes of a combo such as "super+pagedown"; empty if it has unknown keys."""
+    try:
+        return [KEY_CODES[k.strip().lower()] for k in combo.split("+") if k.strip()]
+    except KeyError as e:
+        log.warning("unknown key %s in combo %r", e, combo)
+        return []
+
+
 class VirtualKeyboard:
     """Sends key combos such as "super+pagedown" for swipe gestures."""
 
-    def __init__(self):
+    def __init__(self, codes=frozenset(KEY_CODES.values()), name="Magic Mouse gestures (magic-mouse-driver)"):
         self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
         fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
-        for code in set(KEY_CODES.values()):
+        for code in codes:
             fcntl.ioctl(self.fd, UI_SET_KEYBIT, code)
-        name = b"Magic Mouse gestures (magic-mouse-driver)"
-        fcntl.ioctl(self.fd, UI_DEV_SETUP, struct.pack("HHHH80sI", BUS_VIRTUAL, 0x1209, 0x4D4B, 1, name, 0))
+        setup = struct.pack("HHHH80sI", BUS_VIRTUAL, 0x1209, 0x4D4B, 1, name.encode(), 0)
+        fcntl.ioctl(self.fd, UI_DEV_SETUP, setup)
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
 
     def tap(self, combo):
-        try:
-            codes = [KEY_CODES[k.strip().lower()] for k in combo.split("+") if k.strip()]
-        except KeyError as e:
-            log.warning("unknown key %s in combo %r", e, combo)
-            return
+        codes = parse_combo(combo)
+        self._write([(c, 1) for c in codes] + [(c, 0) for c in reversed(codes)])
+
+    def key(self, code, value):
+        self._write([(code, value)])
+
+    def _write(self, keys):
         syn = EVENT.pack(0, 0, EV_SYN, SYN_REPORT, 0)
-        buf = b"".join(EVENT.pack(0, 0, EV_KEY, c, 1) + syn for c in codes)
-        buf += b"".join(EVENT.pack(0, 0, EV_KEY, c, 0) + syn for c in reversed(codes))
+        buf = b"".join(EVENT.pack(0, 0, EV_KEY, c, v) + syn for c, v in keys)
         try:
             os.write(self.fd, buf)
         except BlockingIOError:
@@ -579,11 +669,50 @@ class Driver:
         self.engine = ScrollEngine(self.cfg)
         self.out = NullMouse() if args.dry_run else VirtualMouse()
         self.keys = None if args.dry_run else VirtualKeyboard()
+        self.local = (self.out, self.keys)
+        self.remote = None if args.dry_run else self._make_remote()
         self.src = None
         self.reload = False
         self.buttons = set()
         self.stats = [0.0, 0.0, 0, 0]  # ours v/h, kernel v/h (debug)
         self.stats_t = 0.0
+
+    def _make_remote(self):
+        """Control of other devices; the driver works without it."""
+        try:
+            from magicmouse_switch import RemoteSwitch
+            return RemoteSwitch(self._set_output, lambda: self.cfg)
+        except Exception as e:
+            log.warning("control of other devices is off: %s", e)
+            return None
+
+    def _set_output(self, mouse, keys):
+        """Send events to another device, or back to this one (None, None)."""
+        self.out.release_all()
+        self.engine.reset()
+        self.out, self.keys = (mouse, keys) if mouse else self.local
+
+    def _wait(self, timeout):
+        """Sleep until the mouse has data (True) or the timeout (s) passes,
+        serving the remote switch meanwhile."""
+        fds = [] if self.src is None else [self.src]
+        if self.remote:
+            fds += self.remote.fds()
+            limit = self.remote.timeout()
+            if limit is not None:
+                timeout = limit if timeout is None else min(timeout, limit)
+        poller = select.poll()
+        for fd in fds:
+            poller.register(fd, select.POLLIN)
+        ready = {fd for fd, _ in poller.poll(None if timeout is None else timeout * 1000.0)}
+        if self.remote:
+            self.remote.service(ready)
+        return self.src in ready
+
+    def request_reload(self):
+        self.reload = True
+        if self.remote:
+            self.remote.wake()
 
     def run(self):
         try:
@@ -595,10 +724,12 @@ class Driver:
                 if self.src is None:
                     self.src = open_source(self.cfg, grab=not self.args.dry_run)
                     if self.src is None:
-                        time.sleep(1.0)
+                        self._wait(1.0)
                         continue
                 self._pump()
         finally:
+            if self.remote:
+                self.remote.close()
             self.out.release_all()
             self.out.close()
             if self.keys is not None:
@@ -607,19 +738,17 @@ class Driver:
                 os.close(self.src)
 
     def _pump(self):
-        poller = select.poll()
-        poller.register(self.src, select.POLLIN)
         interval = 1.0 / max(self.cfg.inertia_rate, 10.0)
         next_tick = 0.0
         while not self.reload:
             now = time.monotonic()
             if self.engine.inertia is not None:
-                timeout = max(0.0, next_tick - now) * 1000.0
+                timeout = max(0.0, next_tick - now)
             elif any(self.stats):
-                timeout = 400.0
+                timeout = 0.4
             else:
                 timeout = None
-            if poller.poll(timeout):
+            if self._wait(timeout):
                 try:
                     data = os.read(self.src, EVENT.size * 128)
                 except BlockingIOError:
@@ -688,7 +817,11 @@ class Driver:
                         combo = self.cfg.swipe_left if engine.swipe == "left" else self.cfg.swipe_right
                         log.info("swipe %s -> %s", engine.swipe, combo)
                         engine.swipe = None
-                        if self.keys is not None and combo:
+                        if combo.startswith("remote:"):
+                            if self.remote:
+                                self.remote.action(combo.removeprefix("remote:"))
+                                out = self.out
+                        elif self.keys is not None and combo:
                             self.keys.tap(combo)
                     out.syn()
                 elif code == SYN_DROPPED:
@@ -697,11 +830,24 @@ class Driver:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("-c", "--config", default=DEFAULT_CONFIG, help="config file (default: %(default)s)")
     parser.add_argument("--debug", action="store_true", help="log scroll output next to the kernel's own")
     parser.add_argument("--dry-run", action="store_true",
                         help="don't grab the mouse or create a device; just observe (implies --debug)")
+    parser.add_argument("command", nargs="*", metavar="ctl next|local|status",
+                        help="switch the running driver to the next paired device, or back to this one")
     args = parser.parse_args()
+    if args.command:
+        if len(args.command) != 2 or args.command[0] != "ctl":
+            parser.error("expected: ctl next | ctl local | ctl status")
+        from magicmouse_switch import ctl
+        try:
+            print(ctl(args.command[1]))
+            return 0
+        except (OSError, ValueError) as e:
+            print(f"driver tidak bisa dihubungi: {e}", file=sys.stderr)
+            return 1
     args.debug = args.debug or args.dry_run
     logging.basicConfig(
         level=logging.DEBUG if args.debug else logging.INFO,
@@ -719,7 +865,7 @@ def main():
         raise SystemExit(0)
 
     def hup(*_):
-        driver.reload = True
+        driver.request_reload()
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)

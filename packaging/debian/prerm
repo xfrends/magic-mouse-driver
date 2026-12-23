@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+# Take back keyboard access, if it was granted in the app.
+if [ "$1" = "remove" ] && [ -e /etc/udev/rules.d/71-magic-mouse-remote.rules ]; then
+    /usr/lib/magic-mouse-driver/keyboard-access revoke || true
+fi
+
+exit 0

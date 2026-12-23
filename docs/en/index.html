@@ -78,13 +78,13 @@
   <section id="install">
     <div class="wrap">
       <h2>Install</h2>
-      <p class="sub">Tested on Ubuntu 24.04 (GNOME 46, Wayland) with a Magic Mouse 2 over Bluetooth. You need Python 3.11 or newer and a paired mouse.</p>
+      <p class="sub">Tested on Ubuntu 24.04 (GNOME 46, Wayland) with a Magic Mouse 2 over Bluetooth. The .deb package also installs on Debian 12. You need a paired mouse.</p>
       <div class="install">
-        <div><h3>Grant device access (once)</h3><p>The driver reads <code>/dev/input/event*</code> and writes to <code>/dev/uinput</code>. After these commands, log out and back in.</p>
-<pre>sudo usermod -aG input "$USER"
-echo 'KERNEL=="uinput", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-uinput.rules
-sudo udevadm control --reload &amp;&amp; sudo udevadm trigger /dev/uinput</pre></div>
-        <div><h3>Install as a service</h3><p>The script installs a systemd user service, starts it now and on every login, and copies the default config. Do not move the folder afterwards.</p>
+        <div><h3>.deb package (Ubuntu &amp; Debian)</h3><p>Download the .deb from <a href="https://github.com/xfrends/magic-mouse-driver/releases">Releases</a>. It starts the service for every user at login, grants device access to whoever is logged in (no <code>input</code> group, no logout), and adds the <b>Magic Mouse</b> settings app.</p>
+<pre>sudo apt install ./magic-mouse-driver_*_all.deb
+systemctl --user daemon-reload
+systemctl --user start magic-mouse-driver</pre></div>
+        <div><h3>Or from source</h3><p>Add yourself to the <code>input</code> group and give it <code>/dev/uinput</code> (commands in the README), log out and back in, then install the user service. Do not move the folder afterwards.</p>
 <pre>git clone https://github.com/xfrends/magic-mouse-driver.git
 cd magic-mouse-driver
 ./install.sh</pre></div>
@@ -92,14 +92,14 @@ cd magic-mouse-driver
 <pre>systemctl --user is-active magic-mouse-driver
 journalctl --user -u magic-mouse-driver -n 5</pre></div>
       </div>
-      <p class="need">Scroll direction follows <b>Natural Scrolling</b> in GNOME's mouse settings. To remove the driver, run <code>./uninstall.sh</code>; the mouse goes straight back to the kernel driver. The full guide and troubleshooting are in the <a href="https://github.com/xfrends/magic-mouse-driver#readme">README</a> (in Indonesian).</p>
+      <p class="need">Scroll direction follows <b>Natural Scrolling</b> in GNOME's mouse settings. To remove the driver, run <code>sudo apt remove magic-mouse-driver</code> or <code>./uninstall.sh</code>; the mouse goes straight back to the kernel driver. The full guide and troubleshooting are in the <a href="https://github.com/xfrends/magic-mouse-driver#readme">README</a> (in Indonesian).</p>
     </div>
   </section>
 
   <section id="config" class="soft">
     <div class="wrap">
       <h2>Configuration</h2>
-      <p class="sub">Edit <code>~/.config/magic-mouse-driver/config.toml</code>, then run <code>systemctl --user reload magic-mouse-driver</code>. The options changed most often:</p>
+      <p class="sub">Open <b>Magic Mouse</b> from the app menu: every change is saved and applied right away, and the Driver tab shows the mouse, the service and its log. Or edit <code>~/.config/magic-mouse-driver/config.toml</code> and run <code>systemctl --user reload magic-mouse-driver</code>. The options changed most often:</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Option</th><th>Effect</th></tr></thead>
         <tbody>
@@ -125,6 +125,7 @@ journalctl --user -u magic-mouse-driver -n 5</pre></div>
         <li>The mouse reports over Bluetooth at about 90 Hz; that is the hardware limit for pointer motion.</li>
         <li>A swipe sends its shortcut once per gesture; the animation does not follow your fingers 1:1 as on a touchpad.</li>
         <li>The start of a horizontal scroll is held for about 80 ms to tell it apart from a swipe.</li>
+        <li>The Magic Mouse and keyboard can control another Linux or Windows computer over the network, but not by crossing a screen edge, and the clipboard is not shared. Read <a href="https://github.com/xfrends/magic-mouse-driver#perangkat-lain-kontrol-lewat-jaringan">how to use it and its security notes</a> (in Indonesian).</li>
         <li>Other gestures (smart zoom, double-tap for Mission Control) are not implemented.</li>
       </ul>
     </div>

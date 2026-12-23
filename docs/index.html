@@ -78,13 +78,13 @@
   <section id="install">
     <div class="wrap">
       <h2>Pasang</h2>
-      <p class="sub">Diuji pada Ubuntu 24.04 (GNOME 46, Wayland) dengan Magic Mouse 2 lewat Bluetooth. Butuh Python 3.11 atau lebih baru dan mouse yang sudah di-pair.</p>
+      <p class="sub">Diuji pada Ubuntu 24.04 (GNOME 46, Wayland) dengan Magic Mouse 2 lewat Bluetooth. Paket .deb juga terpasang di Debian 12. Mouse harus sudah di-pair.</p>
       <div class="install">
-        <div><h3>Beri izin akses device (sekali saja)</h3><p>Driver membaca <code>/dev/input/event*</code> dan menulis ke <code>/dev/uinput</code>. Setelah perintah ini, logout lalu login lagi.</p>
-<pre>sudo usermod -aG input "$USER"
-echo 'KERNEL=="uinput", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-uinput.rules
-sudo udevadm control --reload &amp;&amp; sudo udevadm trigger /dev/uinput</pre></div>
-        <div><h3>Pasang sebagai service</h3><p>Skrip ini memasang <i>systemd user service</i>, menyalakannya sekarang dan setiap login, serta menyalin config default. Jangan pindahkan foldernya setelah itu.</p>
+        <div><h3>Paket .deb (Ubuntu &amp; Debian)</h3><p>Unduh .deb dari <a href="https://github.com/xfrends/magic-mouse-driver/releases">Releases</a>. Service menyala untuk setiap user saat login, user yang sedang login langsung mendapat akses device (tanpa grup <code>input</code>, tanpa logout), dan aplikasi pengaturan <b>Magic Mouse</b> ikut terpasang.</p>
+<pre>sudo apt install ./magic-mouse-driver_*_all.deb
+systemctl --user daemon-reload
+systemctl --user start magic-mouse-driver</pre></div>
+        <div><h3>Atau dari source</h3><p>Masukkan user ke grup <code>input</code> dan beri akses <code>/dev/uinput</code> (perintahnya di README), logout lalu login, kemudian pasang user service. Jangan pindahkan foldernya setelah itu.</p>
 <pre>git clone https://github.com/xfrends/magic-mouse-driver.git
 cd magic-mouse-driver
 ./install.sh</pre></div>
@@ -92,14 +92,14 @@ cd magic-mouse-driver
 <pre>systemctl --user is-active magic-mouse-driver
 journalctl --user -u magic-mouse-driver -n 5</pre></div>
       </div>
-      <p class="need">Arah scroll mengikuti <b>Natural Scrolling</b> di pengaturan mouse GNOME. Untuk melepas driver, jalankan <code>./uninstall.sh</code>; mouse langsung kembali memakai driver kernel. Panduan lengkap dan troubleshooting ada di <a href="https://github.com/xfrends/magic-mouse-driver#readme">README</a>.</p>
+      <p class="need">Arah scroll mengikuti <b>Natural Scrolling</b> di pengaturan mouse GNOME. Untuk melepas driver, jalankan <code>sudo apt remove magic-mouse-driver</code> atau <code>./uninstall.sh</code>; mouse langsung kembali memakai driver kernel. Panduan lengkap dan troubleshooting ada di <a href="https://github.com/xfrends/magic-mouse-driver#readme">README</a>.</p>
     </div>
   </section>
 
   <section id="config" class="soft">
     <div class="wrap">
       <h2>Konfigurasi</h2>
-      <p class="sub">Edit <code>~/.config/magic-mouse-driver/config.toml</code>, lalu jalankan <code>systemctl --user reload magic-mouse-driver</code>. Yang paling sering diubah:</p>
+      <p class="sub">Buka <b>Magic Mouse</b> dari menu aplikasi: setiap perubahan langsung disimpan dan diterapkan, dan tab Driver menampilkan status mouse, service, dan log-nya. Atau edit <code>~/.config/magic-mouse-driver/config.toml</code> lalu jalankan <code>systemctl --user reload magic-mouse-driver</code>. Yang paling sering diubah:</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Opsi</th><th>Efek</th></tr></thead>
         <tbody>
@@ -125,6 +125,7 @@ journalctl --user -u magic-mouse-driver -n 5</pre></div>
         <li>Laju laporan Bluetooth mouse sekitar 90 Hz; itu batas hardware untuk gerakan pointer.</li>
         <li>Swipe mengirim shortcut sekali per gesture; animasinya tidak mengikuti jari 1:1 seperti di touchpad.</li>
         <li>Awal scroll horizontal ditahan sekitar 80 ms untuk membedakannya dari swipe.</li>
+        <li>Magic Mouse dan keyboard bisa mengontrol komputer Linux atau Windows lain lewat jaringan, tetapi tidak lewat tepi layar dan tanpa berbagi clipboard. Baca <a href="https://github.com/xfrends/magic-mouse-driver#perangkat-lain-kontrol-lewat-jaringan">cara pakai dan catatan keamanannya</a>.</li>
         <li>Gesture lain (smart zoom, double-tap Mission Control) belum ada.</li>
       </ul>
     </div>

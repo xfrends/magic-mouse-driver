@@ -1,0 +1,11 @@
+[Unit]
+Description=Lets paired devices control this one with their Magic Mouse and keyboard
+Documentation=file://@DIR@/README.md
+
+[Service]
+ExecStart=/usr/bin/python3 @DIR@/magicmouse_receiver.py run
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

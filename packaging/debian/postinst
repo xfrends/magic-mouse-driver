@@ -1,0 +1,29 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    # Grant the seat user access to /dev/uinput and the mouse right away.
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules || true
+        modprobe uinput 2>/dev/null || true
+        udevadm trigger --subsystem-match=misc --sysname-match=uinput || true
+        udevadm trigger --subsystem-match=input --attr-match=id/vendor=004c || true
+    fi
+
+    # Start the user service at every login, for every user.
+    systemctl --global enable magic-mouse-driver.service >/dev/null 2>&1 || true
+
+    cat <<'EOF'
+
+magic-mouse-driver is installed. It starts automatically at your next login,
+or right now with:
+
+    systemctl --user daemon-reload && systemctl --user start magic-mouse-driver
+
+Open "Magic Mouse" from the app menu to change settings.
+If you used ./install.sh before, run ./uninstall.sh from that checkout first.
+
+EOF
+fi
+
+exit 0

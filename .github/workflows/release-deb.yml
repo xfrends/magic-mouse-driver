@@ -1,0 +1,79 @@
+name: Build packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-cryptography
+          /usr/bin/python3 -m unittest discover -s tests -v
+
+      - name: Check tag matches __version__
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' magicmouse_driver.py)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != __version__ $version"; exit 1; }
+
+      - name: Build
+        run: ./packaging/build-deb.sh
+
+      - name: Install test (Debian 12)
+        run: |
+          docker run --rm -v "$PWD/dist:/deb:ro" debian:12 bash -ec '
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /deb/*.deb >/dev/null
+            magic-mouse-driver --version
+            magic-mouse-receiver list
+            python3 -c "import sys; sys.path.insert(0, \"/usr/lib/magic-mouse-driver\"); import magicmouse_settings, magicmouse_remote as r; r.Identity()"
+            systemctl --global is-enabled magic-mouse-driver.service
+            test ! -e /etc/udev/rules.d/71-magic-mouse-remote.rules
+            if systemctl --global is-enabled magic-mouse-receiver.service; then exit 1; fi'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
+
+  windows-receiver:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography pyinstaller
+      - name: Protocol, pairing and SendInput tests
+        run: python -m unittest tests.test_remote -v
+      - name: Build
+        run: pyinstaller --onefile --noconsole --name magic-mouse-receiver magicmouse_receiver.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/magic-mouse-receiver.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [deb, windows-receiver]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes

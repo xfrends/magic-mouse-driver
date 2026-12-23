@@ -1,0 +1,8 @@
+# magic-mouse-driver: give the user at the seat access to what the driver
+# needs, without adding them to the "input" group (no logout required).
+
+# /dev/uinput: to create the virtual mouse and keyboard.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+# The Magic Mouse's own event node (Magic Mouse 1, 2 and USB-C over Bluetooth).
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="004c", ATTRS{id/product}=="030d|0269|0323", TAG+="uaccess"

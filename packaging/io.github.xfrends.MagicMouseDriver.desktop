@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Magic Mouse
+GenericName=Mouse Settings
+GenericName[id]=Pengaturan Mouse
+Comment=Smooth scrolling and two-finger swipe for the Apple Magic Mouse
+Comment[id]=Scroll halus dan swipe dua jari untuk Apple Magic Mouse
+Exec=@EXEC@
+Icon=io.github.xfrends.MagicMouseDriver
+Terminal=false
+Categories=Settings;HardwareSettings;GTK;
+Keywords=mouse;scroll;swipe;apple;magic;gesture;
+StartupNotify=true
