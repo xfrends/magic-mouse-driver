@@ -3,141 +3,215 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>magic-mouse-driver: Magic Mouse di Linux, terasa seperti di macOS</title>
-<meta name="description" content="Driver userspace untuk Apple Magic Mouse di Linux: scroll halus dengan momentum, swipe dua jari untuk pindah workspace, dan penolakan sentuhan palsu. Hanya Python bawaan, tanpa modul kernel.">
+<title>Magic Mouse di Linux: scroll halus untuk Ubuntu dan Debian</title>
+<meta name="description" content="Driver Apple Magic Mouse untuk Ubuntu dan Debian: scroll halus dengan momentum, swipe dua jari untuk pindah workspace, dan kontrol komputer lain. Gratis dan open source.">
+<meta name="theme-color" content="#0f0e0f">
 <link rel="canonical" href="https://xfrends.github.io/magic-mouse-driver/">
 <link rel="alternate" hreflang="id" href="https://xfrends.github.io/magic-mouse-driver/">
 <link rel="alternate" hreflang="en" href="https://xfrends.github.io/magic-mouse-driver/en/">
 <link rel="alternate" hreflang="x-default" href="https://xfrends.github.io/magic-mouse-driver/">
-<meta property="og:title" content="magic-mouse-driver">
-<meta property="og:description" content="Driver userspace untuk Apple Magic Mouse di Linux: scroll halus dengan momentum, swipe dua jari untuk pindah workspace, dan penolakan sentuhan palsu. Hanya Python bawaan, tanpa modul kernel.">
+<meta property="og:title" content="Magic Mouse di Linux, terasa seperti di macOS">
+<meta property="og:description" content="Driver Apple Magic Mouse untuk Ubuntu dan Debian: scroll halus dengan momentum, swipe dua jari untuk pindah workspace, dan kontrol komputer lain. Gratis dan open source.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="id_ID">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
 </head>
 <body>
-
+<a class="skip" href="#main">Lewati ke isi</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>magic-mouse-driver</a>
-    <nav>
-      <a href="#features">Fitur</a>
-      <a href="#how">Cara kerja</a>
-      <a href="#install">Pasang</a>
-      <a href="#config">Konfigurasi</a>
-      <span class="lang" role="group" aria-label="Pilih bahasa"><span aria-current="true">ID</span><a class="lang-link" href="en/" lang="en" hreflang="en">EN</a></span>
-      <a class="btn" href="https://github.com/xfrends/magic-mouse-driver">GitHub</a>
+    <a class="brand" href="./"><img class="mark" src="icon.svg" width="28" height="28" alt="">Magic Mouse Driver</a>
+    <nav aria-label="Navigasi utama">
+      <a class="nl" href="#features">Fitur</a><a class="nl" href="#devices">Perangkat</a><a class="nl" href="#install">Pasang</a><a class="nl" href="#faq">FAQ</a>
+      <span class="lang" role="group" aria-label="Pilih bahasa"><span aria-current="true">ID</span><a href="en/" lang="en" hreflang="en">EN</a></span>
+      <a class="gh" href="https://github.com/xfrends/magic-mouse-driver" aria-label="Kode sumber di GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
+      <a class="btn sm" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Unduh</a>
     </nav>
   </div>
 </header>
+<main id="main" tabindex="-1">
+  <div class="panels">
+    <section class="panel hero">
+      <div class="text">
+        <h1>Magic Mouse di Linux, terasa seperti di macOS.</h1>
+        <p class="lede">Scroll halus yang tetap meluncur setelah jari diangkat, swipe dan ketukan dua jari, dan genggaman yang tidak lagi terbaca sebagai scroll.</p>
+        <div class="cta">
+          <a class="btn" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Unduh untuk Linux</a>
+          <a class="btn ghost" href="#features">Lihat fiturnya</a>
+        </div>
+        <p class="meta">Gratis untuk Ubuntu 24.04+ dan Debian 12+<span data-release></span></p>
+      </div>
+      <div class="scene" aria-hidden="true">
+      <div class="paper"><pre>speed = 0.5
+horizontal_speed = 1.0
+invert_x = false
+invert_y = false
 
-<main id="top">
-  <div class="hero wrap">
-    <span class="eyebrow">Open source · driver userspace untuk Linux</span>
-    <h1>Magic Mouse di Linux,<br>terasa seperti di macOS.</h1>
-    <p class="lead">Scroll halus dengan akselerasi dan momentum, swipe dua jari untuk pindah workspace, dan sentuhan palsu yang diabaikan. Satu file Python, tanpa modul kernel.</p>
-    <div class="cta">
-      <a class="btn" href="https://github.com/xfrends/magic-mouse-driver">Lihat di GitHub</a>
-      <a class="btn ghost" href="#install">Cara pasang</a>
+acceleration = 1.0
+accel_threshold = 400.0
+accel_scale = 1500.0
+max_acceleration = 3.5
+
+inertia = true
+inertia_time = 0.35
+inertia_min_velocity = 400.0
+inertia_max_velocity = 8000.0
+inertia_stop_velocity = 30.0
+inertia_rate = 120.0
+velocity_window = 0.04
+lift_timeout = 0.06
+
+start_threshold = 20.0
+rest_reanchor = 0.25
+touch_min_age = 0.04
+motion_block = 25.0
+
+zone_left = -600.0
+zone_right = 950.0
+
+axis_lock = true
+axis_lock_distance = 50.0
+axis_lock_ratio = 1.4
+axis_unlock_distance = 80.0
+
+swipe = true
+swipe_distance = 250.0
+swipe_left = "super+pagedown"
+swipe_right = "super+pageup"
+
+double_tap_one = "super+alt+8"
+double_tap_two = "super"
+double_tap_gap = 0.35
+
+remote_shortcut = "super+ctrl+m"
+
+device = ""</pre></div>
+      <svg class="mouse" viewBox="0 0 240 420">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbf9f7"/><stop offset="1" stop-color="#cbc5c0"/></linearGradient>
+          <clipPath id="c"><rect x="20" y="10" width="200" height="390" rx="98"/></clipPath>
+        </defs>
+        <rect x="34" y="34" width="200" height="386" rx="98" fill="#000" opacity=".38"/>
+        <rect x="20" y="10" width="200" height="390" rx="98" fill="url(#g)"/>
+        <path d="M0 0h240v420H0zM-60 -30H100a96 96 0 0 1 96 96V290a100 100 0 0 1-100 100H-60z" fill="#a9a29d" fill-rule="evenodd" opacity=".45" clip-path="url(#c)"/>
+        <path d="M24 130v-22a94 94 0 0 1 94-94h10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+        <path class="trail" d="M120 120v130"/>
+        <circle class="finger" cx="120" cy="240" r="22"/>
+      </svg>
     </div>
-    <ul class="facts">
-      <li>Hanya Python bawaan</li>
-      <li>Tanpa modul kernel</li>
-      <li>Berjalan tanpa root</li>
-      <li>Magic Mouse 1, 2, dan USB-C</li>
-    </ul>
-    <div class="gestures" id="features">
-      <div><svg viewBox="0 0 320 190" role="img" aria-label="Satu jari di permukaan mouse dengan panah ke empat arah"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><path class="m-arrow" d="M160 62 V32 M153 41 L160 32 L167 41"/><path class="m-arrow" d="M160 98 V128 M153 119 L160 128 L167 119"/><path class="m-arrow" d="M142 80 H124 M133 73 L124 80 L133 87"/><path class="m-arrow" d="M178 80 H196 M187 73 L196 80 L187 87"/><path class="m-trail" d="M160 140 V165"/><circle class="m-dot" cx="160" cy="80" r="11"/></svg><h3>Scroll halus dengan momentum</h3><p>Scroll satu jari, vertikal dan horizontal, dengan akselerasi. Konten tetap meluncur setelah jari diangkat; sentuh lagi untuk berhenti.</p></div>
-      <div><svg viewBox="0 0 320 190" role="img" aria-label="Dua jari bergeser ke kanan di permukaan mouse"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><circle class="m-ghost" cx="138" cy="70" r="11"/><circle class="m-ghost" cx="138" cy="100" r="11"/><path class="m-arrow" d="M152 70 H170"/><path class="m-arrow" d="M152 100 H170"/><circle class="m-dot" cx="184" cy="70" r="11"/><circle class="m-dot" cx="184" cy="100" r="11"/><path class="m-arrow" d="M228 85 H268 M259 78 L268 85 L259 92"/></svg><h3>Swipe dua jari</h3><p>Geser dua jari ke kiri atau kanan untuk pindah workspace, seperti tiga jari di touchpad. Shortcut yang dikirim bisa diganti.</p></div>
-      <div><svg viewBox="0 0 320 190" role="img" aria-label="Jari di tengah mouse aktif, sentuhan di kedua sisi diabaikan"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><rect class="m-zone" x="130" y="22" width="62" height="146" rx="30"/><circle class="m-dot" cx="160" cy="70" r="11"/><circle class="m-ghost" cx="117" cy="110" r="10"/><circle class="m-ghost" cx="203" cy="118" r="10"/><path class="m-no" d="M78 102 l16 16 M94 102 l-16 16"/><path class="m-no" d="M226 110 l16 16 M242 110 l-16 16"/></svg><h3>Sentuhan palsu diabaikan</h3><p>Genggaman di sisi mouse, jari yang diam, dan sentuhan saat klik atau drag tidak terbaca sebagai scroll.</p></div>
+    </section>
+
+    <section class="panel" id="features">
+    <h2>Permukaan <span class="nb">mouse-nya</span> akhirnya terpakai</h2>
+    <div class="cards">
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><path class="m-arrow" d="M160 62V32m-7 9 7-9 7 9M160 98v30m-7-9 7 9 7-9M142 80h-18m9-7-9 7 9 7M178 80h18m-9-7 9 7-9 7"/><path class="m-trail" d="M160 140v25"/><circle class="m-dot" cx="160" cy="80" r="11"/></svg><h3>Scroll dengan momentum</h3><p>Satu jari ke segala arah, dengan akselerasi. Sentuh lagi untuk berhenti.</p></article>
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><circle class="m-ghost" cx="138" cy="70" r="11"/><circle class="m-ghost" cx="138" cy="100" r="11"/><path class="m-arrow" d="M152 70h18M152 100h18M228 85h40m-9-7 9 7-9 7"/><circle class="m-dot" cx="184" cy="70" r="11"/><circle class="m-dot" cx="184" cy="100" r="11"/></svg><h3>Swipe dua jari</h3><p>Pindah workspace seperti tiga jari di touchpad, atau pakai shortcut pilihanmu.</p></article>
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><circle class="m-ring" cx="138" cy="80" r="26"/><circle class="m-ring" cx="184" cy="80" r="26"/><circle class="m-ring" cx="138" cy="80" r="18"/><circle class="m-ring" cx="184" cy="80" r="18"/><circle class="m-dot" cx="138" cy="80" r="11"/><circle class="m-dot" cx="184" cy="80" r="11"/></svg><h3>Ketuk dua kali</h3><p>Satu jari untuk zoom di sekitar kursor, dua jari untuk melihat semua jendela.</p></article>
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><rect class="m-zone" x="130" y="22" width="62" height="146" rx="30"/><circle class="m-dot" cx="160" cy="70" r="11"/><circle class="m-ghost" cx="117" cy="110" r="10"/><circle class="m-ghost" cx="203" cy="118" r="10"/><path class="m-no" d="m78 102 16 16m0-16-16 16M226 110l16 16m0-16-16 16"/></svg><h3>Sentuhan palsu diabaikan</h3><p>Genggaman di sisi mouse, jari yang diam, dan sentuhan saat klik tidak menggeser halaman.</p></article>
     </div>
+    </section>
+
+    <section class="panel split" id="app">
+      <div class="text">
+        <h2>Scroll sesuai jarimu</h2>
+        <p class="lede">Geser kecepatan, percepatan, dan lama meluncurnya di aplikasi. Hasilnya langsung terasa di mouse, tanpa mengedit file.</p>
+      </div>
+      <img src="img/app-scroll.webp" width="1160" height="752" loading="lazy" alt="Pengaturan scroll di aplikasi: kecepatan, percepatan, momentum, lama meluncur, dan arah">
+    </section>
+
+    <section class="panel split rev" id="gestures">
+      <div class="text">
+        <h2>Gesture-nya kamu yang pilih</h2>
+        <p class="lede">Tentukan aksi untuk swipe dan ketuk dua kali dari daftar, atau pakai shortcut sendiri. Yang tidak dipakai bisa dimatikan.</p>
+      </div>
+      <img src="img/app-gesture.webp" width="1160" height="488" loading="lazy" alt="Pilihan gesture di aplikasi: swipe untuk pindah workspace, ketuk dua kali untuk zoom atau melihat semua jendela">
+    </section>
+
+    <section class="panel split" id="devices">
+      <div class="text">
+        <h2>Satu mouse untuk beberapa komputer</h2>
+        <p class="lede">Letakkan laptop Linux atau PC Windows di kiri atau kanan layarmu, lalu dorong kursor ke tepi itu untuk mengontrolnya. Dorong balik untuk kembali.</p>
+        <p class="links"><a class="arrow" href="https://github.com/xfrends/magic-mouse-driver/releases/latest/download/magic-mouse-receiver.exe">Receiver Windows (.exe)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="arrow" href="https://github.com/xfrends/magic-mouse-driver#perangkat-lain-kontrol-lewat-jaringan">Panduan lengkap<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></p>
+      </div>
+      <img src="img/app-layout.webp" width="1160" height="866" loading="lazy" alt="Susunan layar di aplikasi: laptop ThinkPad di kanan komputer ini dan sedang dikontrol">
+    </section>
+
+    <section class="panel split rev blue" id="security">
+      <div class="text">
+        <h2>Hanya komputer yang kamu setujui</h2>
+        <ul class="safe"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>Disetujui di kedua layar</h3><p>Kode 6 digit harus sama sebelum komputer tujuan bisa dikontrol.</p></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><h3>Terenkripsi</h3><p>TLS 1.3 langsung antarkomputer di jaringanmu, tanpa server di tengah.</p></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><div><h3>Keyboard hanya kalau diizinkan</h3><p>Tanpa izin itu, hanya mouse yang ikut pindah. Izinnya bisa dicabut kapan saja.</p></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><div><h3>Selalu bisa kembali</h3><p>Kontrol kembali sendiri kalau koneksi putus. Dengan akses keyboard, <span class="nb">Ctrl+Alt+Shift+Esc</span> juga mengembalikannya.</p></div></li></ul>
+      </div>
+      <img src="img/app-pairing.webp" width="1240" height="1120" loading="lazy" alt="Dialog pairing dengan kode 482 913 yang harus sama di kedua komputer">
+    </section>
+
+    <section class="panel" id="how">
+      <h2>Cara kerja</h2>
+      <p class="sub">Driver membaca posisi jari dari kernel dan menghitung scroll-nya sendiri. Gerakan pointer dan klik diteruskan apa adanya.</p>
+      <div class="flow">
+        <div class="node"><b>Magic Mouse</b>posisi jari, gerakan, dan klik lewat Bluetooth dan driver kernel</div>
+        <div class="node core"><b>Magic Mouse Driver</b>scroll, momentum, gesture, dan penolakan sentuhan palsu</div>
+        <div class="outs"><div class="out"><code>mouse</code><span><b>Mouse virtual</b> · pointer, klik, dan scroll halus</span></div><div class="out"><code>keyboard</code><span><b>Keyboard virtual</b> · shortcut untuk swipe dan ketuk dua kali</span></div><div class="out"><code>TLS 1.3</code><span><b>Komputer lain</b> · Linux atau Windows, setelah di-pairing</span></div></div>
+      </div>
+      <p class="flow-note">Tanpa modul kernel tambahan, dan driver berjalan tanpa root. Kalau driver berhenti, mouse kembali ke driver kernel. Setelah mouse tidur, driver menyambung lagi sendiri.</p>
+    </section>
+
+    <section class="panel" id="install">
+    <h2>Pasang dalam tiga langkah</h2>
+    <ol class="steps">
+      <li><h3>Unduh paketnya</h3><p>Satu file .deb untuk driver dan aplikasinya.</p><a class="btn" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Unduh .deb</a></li>
+      <li><h3>Pasang dan nyalakan</h3><p>Buka terminal di folder unduhan, lalu jalankan:</p><div class="code"><pre tabindex="0">sudo apt install ./magic-mouse-driver_*_all.deb
+systemctl --user daemon-reload
+systemctl --user start magic-mouse-driver</pre><button type="button" class="copy" data-done="Tersalin">Salin</button></div></li>
+      <li><h3>Scroll</h3><p>Selesai. Sambungkan Magic Mouse lewat Bluetooth kalau belum, lalu buka <b>Magic Mouse</b> dari menu aplikasi untuk mengaturnya. Driver menyala sendiri di setiap login.</p></li>
+    </ol>
+    <details>
+      <summary>Pasang dari source</summary>
+      <p>Masukkan user ke grup <code>input</code> dan beri akses <code>/dev/uinput</code> (perintahnya di <a href="https://github.com/xfrends/magic-mouse-driver#pasang-dari-source">README</a>), logout lalu login, kemudian:</p>
+      <div class="code"><pre tabindex="0">git clone https://github.com/xfrends/magic-mouse-driver.git
+cd magic-mouse-driver
+./install.sh</pre><button type="button" class="copy" data-done="Tersalin">Salin</button></div>
+    </details>
+    <details>
+      <summary>Atur lewat file konfigurasi</summary>
+      <p>Edit <code>~/.config/magic-mouse-driver/config.toml</code>, lalu jalankan <code>systemctl --user reload magic-mouse-driver</code>. Yang paling sering diubah (<a href="https://github.com/xfrends/magic-mouse-driver/blob/main/config.example.toml">semua opsi</a>):</p>
+      <dl><div><dt><code>speed</code></dt><dd>Kecepatan dasar scroll</dd></div><div><dt><code>acceleration, max_acceleration</code></dt><dd>Seberapa kuat gerakan cepat dilipatgandakan</dd></div><div><dt><code>inertia_time</code></dt><dd>Lama luncuran momentum (0.2 pendek, 0.5 panjang)</dd></div><div><dt><code>swipe_left, swipe_right</code></dt><dd>Kombinasi tombol yang dikirim saat swipe dua jari</dd></div><div><dt><code>swipe_distance</code></dt><dd>Kepekaan swipe; lebih kecil berarti lebih peka</dd></div><div><dt><code>double_tap_one, double_tap_two</code></dt><dd>Aksi ketuk dua kali; kosongkan untuk mematikan</dd></div><div><dt><code>zone_left, zone_right</code></dt><dd>Area permukaan yang boleh memulai scroll; di luar itu dianggap genggaman</dd></div></dl>
+    </details>
+    </section>
+
+    <section class="panel faq" id="faq">
+      <div><h2>Pertanyaan umum</h2><p class="lede">Tidak menemukan jawabannya? Buka <a href="https://github.com/xfrends/magic-mouse-driver/issues">Issues</a> di GitHub.</p></div>
+      <div><details><summary>Magic Mouse mana yang didukung?</summary><p>Magic Mouse 1, 2, dan USB-C. Yang sudah diuji adalah Magic Mouse 2 di Ubuntu 24.04 (GNOME, Wayland).</p></details><details><summary>Bisa dipakai selain di Ubuntu dan Debian?</summary><p>Paket .deb dibuat untuk Ubuntu 24.04+ dan Debian 12+. Di distro lain kamu bisa memasangnya dari source, tapi itu belum diuji.</p></details><details><summary>Apakah klik dan gerakan pointer ikut berubah?</summary><p>Tidak. Keduanya diteruskan apa adanya; hanya sentuhan di permukaan mouse yang diolah.</p></details><details><summary>Bisakah gesture diganti atau dimatikan?</summary><p>Bisa. Buka <b>Magic Mouse</b>, lalu pilih aksinya di bagian <b>Gesture</b>. Pilih <b>Tidak ada</b> untuk mematikannya.</p></details><details><summary>Kenapa akses keyboard butuh password admin?</summary><p>Supaya ketikan bisa ikut pindah, aplikasi perlu membaca keyboard. Izin itu berlaku untuk semua program yang kamu jalankan, jadi program lain juga bisa membaca ketikan. Karena itu izinnya terpisah, mati secara bawaan, dan bisa dicabut.</p></details><details><summary>Bagaimana cara menghapusnya?</summary><p>Jalankan <code>sudo apt remove magic-mouse-driver</code>. Mouse langsung kembali memakai driver kernel, dan konfigurasimu dibiarkan.</p></details></div>
+    </section>
+
+    <section class="panel" id="limits">
+      <h2>Batasan yang perlu diketahui</h2>
+      <ul class="limits"><li>Paling halus di aplikasi modern seperti Firefox, Chromium, dan GTK4. Aplikasi lama tetap men-scroll per langkah.</li><li>Swipe mengirim shortcut sekali; animasinya tidak mengikuti jari.</li><li>Ketuk dua kali memakai shortcut GNOME: zoom-nya memperbesar layar, bukan satu elemen halaman seperti di macOS.</li><li>Clipboard tidak dibagi antarkomputer.</li><li>Di Windows, jendela yang berjalan sebagai administrator dan layar UAC tidak bisa dikontrol.</li></ul>
+    </section>
   </div>
 
-  <section id="how" class="soft">
+  <section class="cta-band">
     <div class="wrap">
-      <h2>Cara kerja</h2>
-      <p class="sub">Modul kernel <code>hid-magicmouse</code> mengekspos data sentuhan mentah permukaan mouse, tetapi scroll bawaannya kasar dan tanpa momentum. Driver ini duduk di antaranya.</p>
-      <ol class="pipe">
-        <li><b>Magic Mouse</b>Bluetooth</li>
-        <li><b>hid-magicmouse</b>modul kernel</li>
-        <li><b>/dev/input/eventN</b>di-grab</li>
-        <li class="me"><b>magicmouse_driver.py</b>menghitung scroll dan swipe</li>
-        <li><b>/dev/uinput</b>mouse dan keyboard virtual</li>
-        <li><b>libinput / GNOME</b>desktop</li>
-      </ol>
-      <ol class="points">
-        <li>Meng-<i>grab</i> device asli, sehingga desktop tidak lagi melihat scroll kernel.</li>
-        <li>Meneruskan gerakan pointer dan klik apa adanya.</li>
-        <li>Menghitung scroll dari posisi jari dan mengirimnya sebagai <i>high-resolution wheel event</i> (1 unit = 1/120 notch).</li>
-        <li>Mengirim kombinasi tombol lewat keyboard virtual saat swipe dua jari.</li>
-      </ol>
-      <p class="need">Jika driver berhenti atau crash, grab otomatis lepas dan mouse kembali memakai driver kernel. Saat mouse tidur atau terputus, driver menunggu dan menyambung lagi sendiri.</p>
-    </div>
-  </section>
-
-  <section id="install">
-    <div class="wrap">
-      <h2>Pasang</h2>
-      <p class="sub">Diuji pada Ubuntu 24.04 (GNOME 46, Wayland) dengan Magic Mouse 2 lewat Bluetooth. Paket .deb juga terpasang di Debian 12. Mouse harus sudah di-pair.</p>
-      <div class="install">
-        <div><h3>Paket .deb (Ubuntu &amp; Debian)</h3><p>Unduh .deb dari <a href="https://github.com/xfrends/magic-mouse-driver/releases">Releases</a>. Service menyala untuk setiap user saat login, user yang sedang login langsung mendapat akses device (tanpa grup <code>input</code>, tanpa logout), dan aplikasi pengaturan <b>Magic Mouse</b> ikut terpasang.</p>
-<pre>sudo apt install ./magic-mouse-driver_*_all.deb
-systemctl --user daemon-reload
-systemctl --user start magic-mouse-driver</pre></div>
-        <div><h3>Atau dari source</h3><p>Masukkan user ke grup <code>input</code> dan beri akses <code>/dev/uinput</code> (perintahnya di README), logout lalu login, kemudian pasang user service. Jangan pindahkan foldernya setelah itu.</p>
-<pre>git clone https://github.com/xfrends/magic-mouse-driver.git
-cd magic-mouse-driver
-./install.sh</pre></div>
-        <div><h3>Periksa</h3><p>Service harus <code>active</code>, dan log menampilkan device yang dipakai.</p>
-<pre>systemctl --user is-active magic-mouse-driver
-journalctl --user -u magic-mouse-driver -n 5</pre></div>
-      </div>
-      <p class="need">Arah scroll mengikuti <b>Natural Scrolling</b> di pengaturan mouse GNOME. Untuk melepas driver, jalankan <code>sudo apt remove magic-mouse-driver</code> atau <code>./uninstall.sh</code>; mouse langsung kembali memakai driver kernel. Panduan lengkap dan troubleshooting ada di <a href="https://github.com/xfrends/magic-mouse-driver#readme">README</a>.</p>
-    </div>
-  </section>
-
-  <section id="config" class="soft">
-    <div class="wrap">
-      <h2>Konfigurasi</h2>
-      <p class="sub">Buka <b>Magic Mouse</b> dari menu aplikasi: setiap perubahan langsung disimpan dan diterapkan, dan tab Driver menampilkan status mouse, service, dan log-nya. Atau edit <code>~/.config/magic-mouse-driver/config.toml</code> lalu jalankan <code>systemctl --user reload magic-mouse-driver</code>. Yang paling sering diubah:</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Opsi</th><th>Efek</th></tr></thead>
-        <tbody>
-          <tr><td><code>speed</code></td><td>Kecepatan dasar scroll</td></tr>
-          <tr><td><code>acceleration</code> <code>max_acceleration</code></td><td>Seberapa agresif gerakan cepat dilipatgandakan</td></tr>
-          <tr><td><code>inertia_time</code></td><td>Lama luncuran momentum (0.2 pendek, 0.5 panjang)</td></tr>
-          <tr><td><code>inertia = false</code></td><td>Mematikan momentum</td></tr>
-          <tr><td><code>invert_x</code> <code>invert_y</code></td><td>Membalik arah per sumbu</td></tr>
-          <tr><td><code>swipe_left</code> <code>swipe_right</code></td><td>Kombinasi tombol yang dikirim saat swipe dua jari</td></tr>
-          <tr><td><code>swipe_distance</code></td><td>Kepekaan swipe (lebih kecil berarti lebih peka)</td></tr>
-          <tr><td><code>zone_left</code> <code>zone_right</code></td><td>Area permukaan yang boleh memulai scroll; di luar itu dianggap genggaman</td></tr>
-        </tbody>
-      </table></div>
-      <p class="need">Aksi swipe default adalah shortcut workspace GNOME (<code>super+pagedown</code> dan <code>super+pageup</code>). Semua opsi ada di <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/config.example.toml">config.example.toml</a>.</p>
-    </div>
-  </section>
-
-  <section id="limits">
-    <div class="wrap">
-      <h2>Batasan</h2>
-      <ul class="limits">
-        <li>Kehalusan akhir bergantung aplikasi: yang mendukung high-resolution wheel (GTK4, Firefox, Chromium/Electron di Wayland) terasa halus; aplikasi lama hanya menerima notch utuh.</li>
-        <li>Laju laporan Bluetooth mouse sekitar 90 Hz; itu batas hardware untuk gerakan pointer.</li>
-        <li>Swipe mengirim shortcut sekali per gesture; animasinya tidak mengikuti jari 1:1 seperti di touchpad.</li>
-        <li>Awal scroll horizontal ditahan sekitar 80 ms untuk membedakannya dari swipe.</li>
-        <li>Magic Mouse dan keyboard bisa mengontrol komputer Linux atau Windows lain lewat jaringan, tetapi tidak lewat tepi layar dan tanpa berbagi clipboard. Baca <a href="https://github.com/xfrends/magic-mouse-driver#perangkat-lain-kontrol-lewat-jaringan">cara pakai dan catatan keamanannya</a>.</li>
-        <li>Gesture lain (smart zoom, double-tap Mission Control) belum ada.</li>
-      </ul>
+      <h2>Coba di <span class="nb">mouse-mu</span> sekarang</h2>
+      <p>Satu file .deb untuk driver dan aplikasinya. Bisa dihapus kapan saja, dan mouse kembali seperti semula.</p>
+      <a class="btn btn-dl" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg><span><b>Unduh Magic Mouse Driver</b><small>Ubuntu dan Debian · gratis</small></span></a>
     </div>
   </section>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>magic-mouse-driver oleh <a href="https://frendi.web.id">Frendi Triarista</a></span>
-    <span>Open source dengan <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/LICENSE">lisensi Apache 2.0</a>. Fork wajib mempertahankan kredit di <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/NOTICE">NOTICE</a>.</span>
+    <div class="foot">
+      <div><a class="brand" href="./"><img class="mark" src="icon.svg" width="28" height="28" alt="">Magic Mouse Driver</a><p>Scroll halus, gesture, dan kontrol beberapa komputer untuk Apple Magic Mouse di Linux. Proyek independen, tidak berafiliasi dengan Apple. Magic Mouse dan macOS adalah merek Apple Inc.</p></div>
+      <div><h4>Produk</h4><ul><li><a href="#features">Fitur</a></li><li><a href="#devices">Perangkat</a></li><li><a href="#install">Pasang</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver/releases/latest" data-deb>Unduh</a></li></ul></div>
+      <div><h4>Sumber</h4><ul><li><a href="https://github.com/xfrends/magic-mouse-driver">Kode sumber</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver/releases">Rilis</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver#readme">Panduan lengkap (README)</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver/issues">Laporkan bug</a></li></ul></div>
+    </div>
+    <div class="legal">
+      <span>Magic Mouse Driver oleh <a href="https://frendi.web.id">Frendi Triarista</a></span>
+      <span>Open source dengan <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/LICENSE">lisensi Apache 2.0</a>. Fork wajib mempertahankan kredit di <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/NOTICE">NOTICE</a>.</span>
+    </div>
   </div>
 </footer>
-
 </body>
 </html>

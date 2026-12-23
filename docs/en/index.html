@@ -3,141 +3,215 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>magic-mouse-driver: the Magic Mouse on Linux, feeling like macOS</title>
-<meta name="description" content="A userspace driver for the Apple Magic Mouse on Linux: smooth scrolling with momentum, two-finger swipes to switch workspaces, and palm rejection. Python standard library only, no kernel module.">
+<title>Magic Mouse on Linux: smooth scrolling for Ubuntu and Debian</title>
+<meta name="description" content="Apple Magic Mouse driver for Ubuntu and Debian: smooth scrolling with momentum, two-finger swipes between workspaces, and control of other computers. Free and open source.">
+<meta name="theme-color" content="#0f0e0f">
 <link rel="canonical" href="https://xfrends.github.io/magic-mouse-driver/en/">
 <link rel="alternate" hreflang="id" href="https://xfrends.github.io/magic-mouse-driver/">
 <link rel="alternate" hreflang="en" href="https://xfrends.github.io/magic-mouse-driver/en/">
 <link rel="alternate" hreflang="x-default" href="https://xfrends.github.io/magic-mouse-driver/">
-<meta property="og:title" content="magic-mouse-driver">
-<meta property="og:description" content="A userspace driver for the Apple Magic Mouse on Linux: smooth scrolling with momentum, two-finger swipes to switch workspaces, and palm rejection. Python standard library only, no kernel module.">
+<meta property="og:title" content="The Magic Mouse on Linux, feeling like macOS">
+<meta property="og:description" content="Apple Magic Mouse driver for Ubuntu and Debian: smooth scrolling with momentum, two-finger swipes between workspaces, and control of other computers. Free and open source.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>magic-mouse-driver</a>
-    <nav>
-      <a href="#features">Features</a>
-      <a href="#how">How it works</a>
-      <a href="#install">Install</a>
-      <a href="#config">Configuration</a>
-      <span class="lang" role="group" aria-label="Choose language"><a class="lang-link" href="../" lang="id" hreflang="id">ID</a><span aria-current="true">EN</span></span>
-      <a class="btn" href="https://github.com/xfrends/magic-mouse-driver">GitHub</a>
+    <a class="brand" href="./"><img class="mark" src="../icon.svg" width="28" height="28" alt="">Magic Mouse Driver</a>
+    <nav aria-label="Main navigation">
+      <a class="nl" href="#features">Features</a><a class="nl" href="#devices">Devices</a><a class="nl" href="#install">Install</a><a class="nl" href="#faq">FAQ</a>
+      <span class="lang" role="group" aria-label="Choose language"><a href="../" lang="id" hreflang="id">ID</a><span aria-current="true">EN</span></span>
+      <a class="gh" href="https://github.com/xfrends/magic-mouse-driver" aria-label="Source code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
+      <a class="btn sm" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Download</a>
     </nav>
   </div>
 </header>
+<main id="main" tabindex="-1">
+  <div class="panels">
+    <section class="panel hero">
+      <div class="text">
+        <h1>The Magic Mouse on Linux, feeling like macOS.</h1>
+        <p class="lede">Smooth scrolling that keeps gliding after you lift your finger, two-finger swipes and taps, and a grip that no longer counts as scrolling.</p>
+        <div class="cta">
+          <a class="btn" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Download for Linux</a>
+          <a class="btn ghost" href="#features">See the features</a>
+        </div>
+        <p class="meta">Free for Ubuntu 24.04+ and Debian 12+<span data-release></span></p>
+      </div>
+      <div class="scene" aria-hidden="true">
+      <div class="paper"><pre>speed = 0.5
+horizontal_speed = 1.0
+invert_x = false
+invert_y = false
 
-<main id="top">
-  <div class="hero wrap">
-    <span class="eyebrow">Open source · userspace driver for Linux</span>
-    <h1>The Magic Mouse on Linux,<br>feeling like macOS.</h1>
-    <p class="lead">Smooth scrolling with acceleration and momentum, two-finger swipes to switch workspaces, and stray touches ignored. One Python file, no kernel module.</p>
-    <div class="cta">
-      <a class="btn" href="https://github.com/xfrends/magic-mouse-driver">View on GitHub</a>
-      <a class="btn ghost" href="#install">How to install</a>
+acceleration = 1.0
+accel_threshold = 400.0
+accel_scale = 1500.0
+max_acceleration = 3.5
+
+inertia = true
+inertia_time = 0.35
+inertia_min_velocity = 400.0
+inertia_max_velocity = 8000.0
+inertia_stop_velocity = 30.0
+inertia_rate = 120.0
+velocity_window = 0.04
+lift_timeout = 0.06
+
+start_threshold = 20.0
+rest_reanchor = 0.25
+touch_min_age = 0.04
+motion_block = 25.0
+
+zone_left = -600.0
+zone_right = 950.0
+
+axis_lock = true
+axis_lock_distance = 50.0
+axis_lock_ratio = 1.4
+axis_unlock_distance = 80.0
+
+swipe = true
+swipe_distance = 250.0
+swipe_left = "super+pagedown"
+swipe_right = "super+pageup"
+
+double_tap_one = "super+alt+8"
+double_tap_two = "super"
+double_tap_gap = 0.35
+
+remote_shortcut = "super+ctrl+m"
+
+device = ""</pre></div>
+      <svg class="mouse" viewBox="0 0 240 420">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbf9f7"/><stop offset="1" stop-color="#cbc5c0"/></linearGradient>
+          <clipPath id="c"><rect x="20" y="10" width="200" height="390" rx="98"/></clipPath>
+        </defs>
+        <rect x="34" y="34" width="200" height="386" rx="98" fill="#000" opacity=".38"/>
+        <rect x="20" y="10" width="200" height="390" rx="98" fill="url(#g)"/>
+        <path d="M0 0h240v420H0zM-60 -30H100a96 96 0 0 1 96 96V290a100 100 0 0 1-100 100H-60z" fill="#a9a29d" fill-rule="evenodd" opacity=".45" clip-path="url(#c)"/>
+        <path d="M24 130v-22a94 94 0 0 1 94-94h10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+        <path class="trail" d="M120 120v130"/>
+        <circle class="finger" cx="120" cy="240" r="22"/>
+      </svg>
     </div>
-    <ul class="facts">
-      <li>Python standard library only</li>
-      <li>No kernel module</li>
-      <li>Runs without root</li>
-      <li>Magic Mouse 1, 2, and USB-C</li>
-    </ul>
-    <div class="gestures" id="features">
-      <div><svg viewBox="0 0 320 190" role="img" aria-label="One finger on the mouse surface with arrows in four directions"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><path class="m-arrow" d="M160 62 V32 M153 41 L160 32 L167 41"/><path class="m-arrow" d="M160 98 V128 M153 119 L160 128 L167 119"/><path class="m-arrow" d="M142 80 H124 M133 73 L124 80 L133 87"/><path class="m-arrow" d="M178 80 H196 M187 73 L196 80 L187 87"/><path class="m-trail" d="M160 140 V165"/><circle class="m-dot" cx="160" cy="80" r="11"/></svg><h3>Smooth scrolling with momentum</h3><p>One-finger scrolling, vertical and horizontal, with acceleration. Content keeps gliding after you lift your finger; touch again to stop.</p></div>
-      <div><svg viewBox="0 0 320 190" role="img" aria-label="Two fingers sliding right on the mouse surface"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><circle class="m-ghost" cx="138" cy="70" r="11"/><circle class="m-ghost" cx="138" cy="100" r="11"/><path class="m-arrow" d="M152 70 H170"/><path class="m-arrow" d="M152 100 H170"/><circle class="m-dot" cx="184" cy="70" r="11"/><circle class="m-dot" cx="184" cy="100" r="11"/><path class="m-arrow" d="M228 85 H268 M259 78 L268 85 L259 92"/></svg><h3>Two-finger swipe</h3><p>Slide two fingers left or right to switch workspaces, like three fingers on a touchpad. The shortcut it sends can be changed.</p></div>
-      <div><svg viewBox="0 0 320 190" role="img" aria-label="A finger in the middle of the mouse is active, touches on both sides are ignored"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><rect class="m-zone" x="130" y="22" width="62" height="146" rx="30"/><circle class="m-dot" cx="160" cy="70" r="11"/><circle class="m-ghost" cx="117" cy="110" r="10"/><circle class="m-ghost" cx="203" cy="118" r="10"/><path class="m-no" d="M78 102 l16 16 M94 102 l-16 16"/><path class="m-no" d="M226 110 l16 16 M242 110 l-16 16"/></svg><h3>Stray touches ignored</h3><p>A grip on the sides of the mouse, a resting finger, and touches during a click or drag are not read as scrolling.</p></div>
+    </section>
+
+    <section class="panel" id="features">
+    <h2>The touch surface, finally put to use</h2>
+    <div class="cards">
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><path class="m-arrow" d="M160 62V32m-7 9 7-9 7 9M160 98v30m-7-9 7 9 7-9M142 80h-18m9-7-9 7 9 7M178 80h18m-9-7 9 7-9 7"/><path class="m-trail" d="M160 140v25"/><circle class="m-dot" cx="160" cy="80" r="11"/></svg><h3>Scrolling with momentum</h3><p>One finger in any direction, with acceleration. Touch again to stop.</p></article>
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><circle class="m-ghost" cx="138" cy="70" r="11"/><circle class="m-ghost" cx="138" cy="100" r="11"/><path class="m-arrow" d="M152 70h18M152 100h18M228 85h40m-9-7 9 7-9 7"/><circle class="m-dot" cx="184" cy="70" r="11"/><circle class="m-dot" cx="184" cy="100" r="11"/></svg><h3>Two-finger swipe</h3><p>Switch workspaces like three fingers on a touchpad, or send a shortcut of your choice.</p></article>
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><circle class="m-ring" cx="138" cy="80" r="26"/><circle class="m-ring" cx="184" cy="80" r="26"/><circle class="m-ring" cx="138" cy="80" r="18"/><circle class="m-ring" cx="184" cy="80" r="18"/><circle class="m-dot" cx="138" cy="80" r="11"/><circle class="m-dot" cx="184" cy="80" r="11"/></svg><h3>Double tap</h3><p>One finger zooms in around the pointer, two fingers show all your windows.</p></article>
+      <article><svg viewBox="0 0 320 190" aria-hidden="true"><rect class="m-body" x="110" y="15" width="100" height="160" rx="50"/><rect class="m-zone" x="130" y="22" width="62" height="146" rx="30"/><circle class="m-dot" cx="160" cy="70" r="11"/><circle class="m-ghost" cx="117" cy="110" r="10"/><circle class="m-ghost" cx="203" cy="118" r="10"/><path class="m-no" d="m78 102 16 16m0-16-16 16M226 110l16 16m0-16-16 16"/></svg><h3>Stray touches ignored</h3><p>A grip on the sides, a resting finger, and touches during a click do not move the page.</p></article>
     </div>
+    </section>
+
+    <section class="panel split" id="app">
+      <div class="text">
+        <h2>Scrolling tuned to your finger</h2>
+        <p class="lede">Set the speed, acceleration and glide in the app. You feel the result right away, without editing a file.</p>
+      </div>
+      <img src="../img/app-scroll.webp" width="1160" height="752" loading="lazy" alt="Scroll settings in the app: speed, acceleration, momentum, glide time and direction">
+    </section>
+
+    <section class="panel split rev" id="gestures">
+      <div class="text">
+        <h2>You choose what gestures do</h2>
+        <p class="lede">Pick an action for swipes and double taps from a list, or use your own shortcut. Turn off the ones you do not need.</p>
+      </div>
+      <img src="../img/app-gesture.webp" width="1160" height="488" loading="lazy" alt="Gesture choices in the app: swipe to switch workspaces, double tap to zoom or show all windows">
+    </section>
+
+    <section class="panel split" id="devices">
+      <div class="text">
+        <h2>One mouse for several computers</h2>
+        <p class="lede">Place a Linux laptop or Windows PC to the left or right of your screen, then push the pointer over that edge to control it. Push back to return.</p>
+        <p class="links"><a class="arrow" href="https://github.com/xfrends/magic-mouse-driver/releases/latest/download/magic-mouse-receiver.exe">Windows receiver (.exe)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="arrow" href="https://github.com/xfrends/magic-mouse-driver#perangkat-lain-kontrol-lewat-jaringan">Full guide (Indonesian)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></p>
+      </div>
+      <img src="../img/app-layout.webp" width="1160" height="866" loading="lazy" alt="Screen layout in the app: a ThinkPad laptop to the right of this computer, being controlled">
+    </section>
+
+    <section class="panel split rev blue" id="security">
+      <div class="text">
+        <h2>Only computers you approve</h2>
+        <ul class="safe"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>Approved on both screens</h3><p>A 6-digit code has to match before the other computer can be controlled.</p></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><h3>Encrypted</h3><p>TLS 1.3 straight between the computers on your network, with no server in between.</p></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><div><h3>Keyboard only if you allow it</h3><p>Without that permission only the mouse moves over. You can withdraw it at any time.</p></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><div><h3>Always a way back</h3><p>Control returns by itself if the connection drops. With keyboard access, <span class="nb">Ctrl+Alt+Shift+Esc</span> brings it back too.</p></div></li></ul>
+      </div>
+      <img src="../img/app-pairing.webp" width="1240" height="1120" loading="lazy" alt="Pairing dialog with the code 482 913, which has to match on both computers">
+    </section>
+
+    <section class="panel" id="how">
+      <h2>How it works</h2>
+      <p class="sub">The driver reads finger positions from the kernel and computes the scrolling itself. Pointer motion and clicks pass through untouched.</p>
+      <div class="flow">
+        <div class="node"><b>Magic Mouse</b>finger positions, motion and clicks, over Bluetooth and the kernel driver</div>
+        <div class="node core"><b>Magic Mouse Driver</b>scrolling, momentum, gestures and stray-touch rejection</div>
+        <div class="outs"><div class="out"><code>mouse</code><span><b>Virtual mouse</b> · pointer, clicks and smooth scrolling</span></div><div class="out"><code>keyboard</code><span><b>Virtual keyboard</b> · shortcuts for swipes and double taps</span></div><div class="out"><code>TLS 1.3</code><span><b>Other computers</b> · Linux or Windows, once paired</span></div></div>
+      </div>
+      <p class="flow-note">No extra kernel module, and the driver runs without root. If it stops, the mouse falls back to the kernel driver. After the mouse sleeps, the driver reconnects by itself.</p>
+    </section>
+
+    <section class="panel" id="install">
+    <h2>Install in three steps</h2>
+    <ol class="steps">
+      <li><h3>Download the package</h3><p>One .deb file with the driver and the app.</p><a class="btn" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Download .deb</a></li>
+      <li><h3>Install and start it</h3><p>Open a terminal in your downloads folder and run:</p><div class="code"><pre tabindex="0">sudo apt install ./magic-mouse-driver_*_all.deb
+systemctl --user daemon-reload
+systemctl --user start magic-mouse-driver</pre><button type="button" class="copy" data-done="Copied">Copy</button></div></li>
+      <li><h3>Scroll</h3><p>That is it. Connect the Magic Mouse over Bluetooth if you have not yet, then open <b>Magic Mouse</b> from the app menu to adjust it. The driver starts by itself at every login.</p></li>
+    </ol>
+    <details>
+      <summary>Install from source</summary>
+      <p>Add yourself to the <code>input</code> group and give it access to <code>/dev/uinput</code> (commands in the <a href="https://github.com/xfrends/magic-mouse-driver#pasang-dari-source">README</a>, in Indonesian), log out and back in, then:</p>
+      <div class="code"><pre tabindex="0">git clone https://github.com/xfrends/magic-mouse-driver.git
+cd magic-mouse-driver
+./install.sh</pre><button type="button" class="copy" data-done="Copied">Copy</button></div>
+    </details>
+    <details>
+      <summary>Configure it in a file</summary>
+      <p>Edit <code>~/.config/magic-mouse-driver/config.toml</code>, then run <code>systemctl --user reload magic-mouse-driver</code>. The options changed most often (<a href="https://github.com/xfrends/magic-mouse-driver/blob/main/config.example.toml">all options</a>, comments in Indonesian):</p>
+      <dl><div><dt><code>speed</code></dt><dd>Base scroll speed</dd></div><div><dt><code>acceleration, max_acceleration</code></dt><dd>How strongly fast movements are multiplied</dd></div><div><dt><code>inertia_time</code></dt><dd>How long momentum glides (0.2 short, 0.5 long)</dd></div><div><dt><code>swipe_left, swipe_right</code></dt><dd>Key combination sent on a two-finger swipe</dd></div><div><dt><code>swipe_distance</code></dt><dd>Swipe sensitivity; smaller is more sensitive</dd></div><div><dt><code>double_tap_one, double_tap_two</code></dt><dd>Double-tap actions; leave empty to turn off</dd></div><div><dt><code>zone_left, zone_right</code></dt><dd>Surface area allowed to start a scroll; outside it a touch counts as grip</dd></div></dl>
+    </details>
+    </section>
+
+    <section class="panel faq" id="faq">
+      <div><h2>Common questions</h2><p class="lede">Not answered here? Open an <a href="https://github.com/xfrends/magic-mouse-driver/issues">issue</a> on GitHub.</p></div>
+      <div><details><summary>Which Magic Mouse models work?</summary><p>Magic Mouse 1, 2 and USB-C. The one tested is a Magic Mouse 2 on Ubuntu 24.04 (GNOME, Wayland).</p></details><details><summary>Does it work outside Ubuntu and Debian?</summary><p>The .deb is made for Ubuntu 24.04+ and Debian 12+. On other distributions you can install from source, but that has not been tested.</p></details><details><summary>Does it change clicks or pointer motion?</summary><p>No. Both pass through untouched; only touches on the surface are processed.</p></details><details><summary>Can I change or turn off the gestures?</summary><p>Yes. Open <b>Magic Mouse</b> and pick the action under <b>Gesture</b>. Choose <b>Tidak ada</b> (none) to turn one off; the app is in Indonesian.</p></details><details><summary>Why does keyboard access need an admin password?</summary><p>For typing to move over, the app has to read the keyboard. That permission applies to every program you run, so other programs could read your typing too. That is why it is separate, off by default, and can be withdrawn.</p></details><details><summary>How do I remove it?</summary><p>Run <code>sudo apt remove magic-mouse-driver</code>. The mouse goes straight back to the kernel driver, and your configuration is left in place.</p></details></div>
+    </section>
+
+    <section class="panel" id="limits">
+      <h2>Limits worth knowing</h2>
+      <ul class="limits"><li>Smoothest in modern apps such as Firefox, Chromium and GTK4. Older apps still scroll in steps.</li><li>A swipe sends its shortcut once; the animation does not follow your fingers.</li><li>Double taps use GNOME shortcuts: the zoom enlarges the screen, not one element of a page as on macOS.</li><li>The clipboard is not shared between computers.</li><li>On Windows, windows running as administrator and the UAC screen cannot be controlled.</li></ul>
+    </section>
   </div>
 
-  <section id="how" class="soft">
+  <section class="cta-band">
     <div class="wrap">
-      <h2>How it works</h2>
-      <p class="sub">The <code>hid-magicmouse</code> kernel module exposes the raw touch data of the mouse surface, but its built-in scrolling is coarse and has no momentum. This driver sits in between.</p>
-      <ol class="pipe">
-        <li><b>Magic Mouse</b>Bluetooth</li>
-        <li><b>hid-magicmouse</b>kernel module</li>
-        <li><b>/dev/input/eventN</b>grabbed</li>
-        <li class="me"><b>magicmouse_driver.py</b>computes scroll and swipe</li>
-        <li><b>/dev/uinput</b>virtual mouse and keyboard</li>
-        <li><b>libinput / GNOME</b>desktop</li>
-      </ol>
-      <ol class="points">
-        <li>Grabs the real device, so the desktop no longer sees the kernel's scrolling.</li>
-        <li>Forwards pointer motion and clicks untouched.</li>
-        <li>Computes scrolling from finger positions and sends it as high-resolution wheel events (1 unit = 1/120 of a notch).</li>
-        <li>Sends a key combination through a virtual keyboard on a two-finger swipe.</li>
-      </ol>
-      <p class="need">If the driver stops or crashes, the grab is released and the mouse falls back to the kernel driver. When the mouse sleeps or disconnects, the driver waits and reconnects by itself.</p>
-    </div>
-  </section>
-
-  <section id="install">
-    <div class="wrap">
-      <h2>Install</h2>
-      <p class="sub">Tested on Ubuntu 24.04 (GNOME 46, Wayland) with a Magic Mouse 2 over Bluetooth. The .deb package also installs on Debian 12. You need a paired mouse.</p>
-      <div class="install">
-        <div><h3>.deb package (Ubuntu &amp; Debian)</h3><p>Download the .deb from <a href="https://github.com/xfrends/magic-mouse-driver/releases">Releases</a>. It starts the service for every user at login, grants device access to whoever is logged in (no <code>input</code> group, no logout), and adds the <b>Magic Mouse</b> settings app.</p>
-<pre>sudo apt install ./magic-mouse-driver_*_all.deb
-systemctl --user daemon-reload
-systemctl --user start magic-mouse-driver</pre></div>
-        <div><h3>Or from source</h3><p>Add yourself to the <code>input</code> group and give it <code>/dev/uinput</code> (commands in the README), log out and back in, then install the user service. Do not move the folder afterwards.</p>
-<pre>git clone https://github.com/xfrends/magic-mouse-driver.git
-cd magic-mouse-driver
-./install.sh</pre></div>
-        <div><h3>Check</h3><p>The service should be <code>active</code>, and the log shows the device in use.</p>
-<pre>systemctl --user is-active magic-mouse-driver
-journalctl --user -u magic-mouse-driver -n 5</pre></div>
-      </div>
-      <p class="need">Scroll direction follows <b>Natural Scrolling</b> in GNOME's mouse settings. To remove the driver, run <code>sudo apt remove magic-mouse-driver</code> or <code>./uninstall.sh</code>; the mouse goes straight back to the kernel driver. The full guide and troubleshooting are in the <a href="https://github.com/xfrends/magic-mouse-driver#readme">README</a> (in Indonesian).</p>
-    </div>
-  </section>
-
-  <section id="config" class="soft">
-    <div class="wrap">
-      <h2>Configuration</h2>
-      <p class="sub">Open <b>Magic Mouse</b> from the app menu: every change is saved and applied right away, and the Driver tab shows the mouse, the service and its log. Or edit <code>~/.config/magic-mouse-driver/config.toml</code> and run <code>systemctl --user reload magic-mouse-driver</code>. The options changed most often:</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Option</th><th>Effect</th></tr></thead>
-        <tbody>
-          <tr><td><code>speed</code></td><td>Base scroll speed</td></tr>
-          <tr><td><code>acceleration</code> <code>max_acceleration</code></td><td>How strongly fast movements are multiplied</td></tr>
-          <tr><td><code>inertia_time</code></td><td>How long momentum glides (0.2 short, 0.5 long)</td></tr>
-          <tr><td><code>inertia = false</code></td><td>Turns momentum off</td></tr>
-          <tr><td><code>invert_x</code> <code>invert_y</code></td><td>Reverses the direction per axis</td></tr>
-          <tr><td><code>swipe_left</code> <code>swipe_right</code></td><td>Key combination sent on a two-finger swipe</td></tr>
-          <tr><td><code>swipe_distance</code></td><td>Swipe sensitivity (smaller is more sensitive)</td></tr>
-          <tr><td><code>zone_left</code> <code>zone_right</code></td><td>Surface area allowed to start a scroll; outside it a touch counts as grip</td></tr>
-        </tbody>
-      </table></div>
-      <p class="need">The default swipe actions are GNOME's workspace shortcuts (<code>super+pagedown</code> and <code>super+pageup</code>). Every option is in <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/config.example.toml">config.example.toml</a> (comments in Indonesian).</p>
-    </div>
-  </section>
-
-  <section id="limits">
-    <div class="wrap">
-      <h2>Limitations</h2>
-      <ul class="limits">
-        <li>Final smoothness depends on the app: those that support high-resolution wheel events (GTK4, Firefox, Chromium/Electron on Wayland) feel smooth; older apps only receive whole notches.</li>
-        <li>The mouse reports over Bluetooth at about 90 Hz; that is the hardware limit for pointer motion.</li>
-        <li>A swipe sends its shortcut once per gesture; the animation does not follow your fingers 1:1 as on a touchpad.</li>
-        <li>The start of a horizontal scroll is held for about 80 ms to tell it apart from a swipe.</li>
-        <li>The Magic Mouse and keyboard can control another Linux or Windows computer over the network, but not by crossing a screen edge, and the clipboard is not shared. Read <a href="https://github.com/xfrends/magic-mouse-driver#perangkat-lain-kontrol-lewat-jaringan">how to use it and its security notes</a> (in Indonesian).</li>
-        <li>Other gestures (smart zoom, double-tap for Mission Control) are not implemented.</li>
-      </ul>
+      <h2>Try it on your mouse</h2>
+      <p>One .deb file with the driver and the app. Remove it at any time and the mouse goes back to how it was.</p>
+      <a class="btn btn-dl" data-deb href="https://github.com/xfrends/magic-mouse-driver/releases/latest"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg><span><b>Download Magic Mouse Driver</b><small>Ubuntu and Debian · free</small></span></a>
     </div>
   </section>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>magic-mouse-driver by <a href="https://frendi.web.id">Frendi Triarista</a></span>
-    <span>Open source under the <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/LICENSE">Apache License 2.0</a>. Forks must keep the credit in <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/NOTICE">NOTICE</a>.</span>
+    <div class="foot">
+      <div><a class="brand" href="./"><img class="mark" src="../icon.svg" width="28" height="28" alt="">Magic Mouse Driver</a><p>Smooth scrolling, gestures and control of several computers for the Apple Magic Mouse on Linux. An independent project, not affiliated with Apple. Magic Mouse and macOS are trademarks of Apple Inc.</p></div>
+      <div><h4>Product</h4><ul><li><a href="#features">Features</a></li><li><a href="#devices">Devices</a></li><li><a href="#install">Install</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver/releases/latest" data-deb>Download</a></li></ul></div>
+      <div><h4>Source</h4><ul><li><a href="https://github.com/xfrends/magic-mouse-driver">Source code</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver/releases">Releases</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver#readme">Full guide (README, Indonesian)</a></li><li><a href="https://github.com/xfrends/magic-mouse-driver/issues">Report a bug</a></li></ul></div>
+    </div>
+    <div class="legal">
+      <span>Magic Mouse Driver by <a href="https://frendi.web.id">Frendi Triarista</a></span>
+      <span>Open source under the <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/LICENSE">Apache License 2.0</a>. Forks must keep the credit in <a href="https://github.com/xfrends/magic-mouse-driver/blob/main/NOTICE">NOTICE</a>.</span>
+    </div>
   </div>
 </footer>
-
 </body>
 </html>
