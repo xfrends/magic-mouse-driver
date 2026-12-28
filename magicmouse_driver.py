@@ -14,7 +14,7 @@ Pointer motion and buttons are forwarded untouched. Pure stdlib, no root
 needed as long as the user may read /dev/input/event* and write /dev/uinput.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 import argparse
 import errno
@@ -26,6 +26,7 @@ import os
 import select
 import signal
 import struct
+import subprocess
 import sys
 import time
 import tomllib
@@ -128,6 +129,7 @@ class Config:
     double_tap_one: str = "super+alt+8"  # GNOME's magnifier: zoom in at the pointer, or back out
     double_tap_two: str = "super"        # GNOME's overview of all windows
     double_tap_gap: float = 0.35         # s; longest pause between the two taps
+    zoom_timeout: float = 5.0            # s without moving, clicking or scrolling until the zoom ends; 0 = never
 
     # While another device is being controlled: go to the next one, then back here.
     # "remote:next" and "remote:local" also work as swipe and double tap actions.
@@ -692,6 +694,58 @@ class VirtualKeyboard:
         os.close(self.fd)
 
 
+class Zoom:
+    """GNOME's screen magnifier, switched off again by itself.
+
+    GNOME's shortcut only toggles and the setting survives a logout, so an
+    accidental double tap would leave the screen enlarged for good. Setting it
+    directly lets us end exactly the zoom we started.
+    """
+
+    COMBO = {KEY_CODES[k] for k in ("super", "alt", "8")}
+    SETTING = ("org.gnome.desktop.a11y.applications", "screen-magnifier-enabled")
+
+    def __init__(self):
+        self.on = False      # we switched it on
+        self.used = 0.0      # last time the mouse was used
+
+    def _gsettings(self, command, *value):
+        """Output of gsettings, or None if it (or GNOME's setting) isn't there."""
+        try:
+            r = subprocess.run(["gsettings", command, *self.SETTING, *value],
+                               capture_output=True, text=True, timeout=1.0)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log.warning("gsettings: %s", e)
+            return None
+        if r.returncode:
+            log.warning("gsettings: %s", r.stderr.strip())
+            return None
+        return r.stdout.strip()
+
+    def toggle(self, now):
+        """False if the magnifier can't be set directly."""
+        state = self._gsettings("get")
+        if state not in ("true", "false"):
+            return False
+        on = state == "false"
+        if self._gsettings("set", "true" if on else "false") is None:
+            return False
+        self.on, self.used = on, now
+        return True
+
+    def remaining(self, now, timeout):
+        """Seconds until the zoom ends, or None if it doesn't."""
+        if not self.on or timeout <= 0:
+            return None
+        return max(0.0, self.used + timeout - now)
+
+    def end(self):
+        if self.on:
+            self.on = False
+            log.info("zoom off")
+            self._gsettings("set", "false")
+
+
 class AbsolutePointer:
     """Places the pointer at a position on the desktop, 0..65535 each way."""
 
@@ -776,6 +830,7 @@ class Driver:
         self.out = NullMouse() if args.dry_run else VirtualMouse()
         self.keys = None if args.dry_run else VirtualKeyboard()
         self.local = (self.out, self.keys)
+        self.zoom = Zoom()
         self.remote = None if args.dry_run else self._make_remote()
         self.src = None
         self.reload = False
@@ -794,6 +849,7 @@ class Driver:
 
     def _set_output(self, mouse, keys):
         """Send events to another device, or back to this one (None, None)."""
+        self.zoom.end()
         self.out.release_all()
         self.engine.reset()
         self.out, self.keys = (mouse, keys) if mouse else self.local
@@ -834,6 +890,7 @@ class Driver:
                         continue
                 self._pump()
         finally:
+            self.zoom.end()
             if self.remote:
                 self.remote.close()
             self.out.release_all()
@@ -854,6 +911,9 @@ class Driver:
                 timeout = 0.4
             else:
                 timeout = None
+            zoom_left = self.zoom.remaining(now, self.cfg.zoom_timeout)
+            if zoom_left is not None:
+                timeout = zoom_left if timeout is None else min(timeout, zoom_left)
             if self._wait(timeout):
                 try:
                     data = os.read(self.src, EVENT.size * 128)
@@ -867,6 +927,7 @@ class Driver:
                     log.info("mouse disconnected, waiting for it to come back")
                     os.close(self.src)
                     self.src = None
+                    self.zoom.end()
                     self.engine.reset()
                     self.buttons.clear()
                     self.engine.set_buttons_down(False)
@@ -877,6 +938,8 @@ class Driver:
                 if not was_gliding and self.engine.inertia is not None:
                     next_tick = time.monotonic() + interval
             now = time.monotonic()
+            if self.zoom.remaining(now, self.cfg.zoom_timeout) == 0.0:
+                self.zoom.end()
             if self.engine.inertia is not None and now >= next_tick:
                 v, h = self.engine.tick(now)
                 self._scroll(v, h)
@@ -894,7 +957,7 @@ class Driver:
             self.out.scroll(v, h)
             self.stats[0] += v
             self.stats[1] += h
-            self.stats_t = time.monotonic()
+            self.stats_t = self.zoom.used = time.monotonic()
 
     def _act(self, gesture, action):
         """Run a gesture's action: a key combo or "remote:next" / "remote:local"."""
@@ -905,10 +968,15 @@ class Driver:
             if self.remote:
                 self.remote.action(action.removeprefix("remote:"))
         elif self.keys is not None:
+            if (self.keys is self.local[1] and set(parse_combo(action)) == Zoom.COMBO
+                    and self.zoom.toggle(time.monotonic())):
+                return
             self.keys.tap(action)
 
     def _handle(self, data):
         engine, out = self.engine, self.out
+        # A finger or hand resting on the mouse keeps sending touches, so only
+        # moving, clicking and scrolling (see _scroll) count as using it.
         for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
             sec, usec, typ, code, value = EVENT.unpack_from(data, off)
             if typ == EV_ABS:
@@ -916,6 +984,7 @@ class Driver:
             elif typ == EV_REL:
                 if code in (REL_X, REL_Y):
                     out.emit(EV_REL, code, value)
+                    self.zoom.used = time.monotonic()
                     engine.pointer_motion(value)
                     if code == REL_X and self.remote and not self.buttons:
                         if self.remote.push(value):   # over the edge, to another device
@@ -927,6 +996,7 @@ class Driver:
             elif typ == EV_KEY:
                 if code in FORWARD_BUTTONS:
                     out.key(code, value)
+                    self.zoom.used = time.monotonic()
                     (self.buttons.add if value else self.buttons.discard)(code)
                     engine.set_buttons_down(bool(self.buttons))
             elif typ == EV_SYN:

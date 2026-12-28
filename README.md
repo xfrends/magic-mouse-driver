@@ -161,6 +161,7 @@ Yang paling sering diubah:
 | `swipe_left`, `swipe_right` | Kombinasi tombol yang dikirim saat swipe dua jari |
 | `double_tap_one`, `double_tap_two` | Aksi ketuk dua kali dengan satu atau dua jari; `""` = mati |
 | `double_tap_gap` | Jeda terlama di antara dua ketukan (detik) |
+| `zoom_timeout` | Zoom kembali normal setelah mouse tidak dipakai selama ini (detik); `0` = tidak otomatis |
 | `swipe_distance` | Kepekaan swipe (lebih kecil = lebih peka) |
 | `swipe = false` | Matikan swipe (dua jari ke samping jadi scroll biasa) |
 | `zone_left`, `zone_right` | Area permukaan yang boleh memulai scroll; di luar itu dianggap genggaman |
@@ -319,7 +320,10 @@ diuji dengan data sentuhan sintetis.
   1:1 seperti di touchpad.
 - Awal scroll horizontal ditahan ~80 ms untuk membedakannya dari swipe.
 - Ketuk dua kali memakai shortcut GNOME (kaca pembesar dan Overview). Zoom-nya
-  memperbesar layar, bukan satu elemen halaman seperti di macOS. Saat mengontrol
+  memperbesar layar, bukan satu elemen halaman seperti di macOS, dan kembali
+  normal sendiri setelah mouse tidak dipakai 5 detik (`zoom_timeout`), saat mouse
+  terputus, atau saat driver berhenti. Ini hanya berlaku di komputer utama; di
+  komputer lain, ketuk dua kali lagi untuk kembali. Saat mengontrol
   Windows, dua jari membuka Task View dan zoom tidak tersedia.
 
 ## Lisensi

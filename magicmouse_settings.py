@@ -75,6 +75,8 @@ ADVANCED = [
             ("double_tap_two", "Dua jari", None, "entry"),
             ("double_tap_gap", "Jeda antar ketukan", "Detik; naikkan jika sering tidak terbaca",
              "spin", 0.1, 0.8, 0.05, 2),
+            ("zoom_timeout", "Zoom kembali normal setelah", "Detik mouse tidak dipakai; 0 = tidak otomatis",
+             "spin", 0, 60, 1, 0),
         ]),
         ("Deteksi sentuhan", "Menolak genggaman, jari diam, dan sentuhan saat klik", [
             ("start_threshold", "Jarak awal scroll", "Unit permukaan (~37 per mm)", "spin", 0, 200, 1, 0),

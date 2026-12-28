@@ -59,6 +59,7 @@ swipe_right = "super+pageup"   # jari ke kanan -> workspace di kiri
 double_tap_one = "super+alt+8"  # satu jari: perbesar layar di sekitar kursor, ulangi untuk kembali
 double_tap_two = "super"        # dua jari: tampilkan semua jendela (Overview)
 double_tap_gap = 0.35           # detik; jeda terlama di antara dua ketukan
+zoom_timeout = 5.0              # detik tanpa gerak, klik, atau scroll sampai zoom kembali normal; 0 = tidak otomatis
 
 # --- Perangkat lain ----------------------------------------------------------
 # Saat mengontrol perangkat lain: pindah ke perangkat berikutnya, lalu kembali

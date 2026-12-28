@@ -307,6 +307,7 @@ class EngineTest(unittest.TestCase):
 
         driver = mm.Driver.__new__(mm.Driver)
         driver.keys, driver.remote = Keys(), Remote()
+        driver.local = (None, driver.keys)
         for action in ("super", "", "remote:next"):
             driver._act("test", action)
         self.assertEqual((Keys.sent, Remote.sent), (["super"], ["next"]))
@@ -315,6 +316,58 @@ class EngineTest(unittest.TestCase):
         s = Sim(Config(invert_y=True, invert_x=True))
         s.swipe(0, 0, 500, 0, -15, 20)
         self.assertLess(s.v, 0)
+
+
+class FakeZoom(mm.Zoom):
+    state = "false"
+
+    def _gsettings(self, command, *value):
+        if command == "set":
+            self.state = value[0]
+        return self.state
+
+
+class ZoomTest(unittest.TestCase):
+    def test_ends_by_itself_after_the_mouse_was_idle(self):
+        z = FakeZoom()
+        self.assertTrue(z.toggle(10.0))
+        self.assertEqual(z.state, "true")
+        z.used = 12.0
+        self.assertEqual(z.remaining(14.0, 5.0), 3.0)
+        self.assertEqual(z.remaining(17.0, 5.0), 0.0)
+        self.assertIsNone(z.remaining(99.0, 0.0))   # 0 = never
+        z.end()
+        self.assertEqual(z.state, "false")
+        self.assertIsNone(z.remaining(99.0, 5.0))
+
+    def test_second_double_tap_ends_it(self):
+        z = FakeZoom()
+        z.toggle(1.0)
+        z.toggle(2.0)
+        self.assertEqual((z.state, z.on), ("false", False))
+
+    def test_leaves_a_magnifier_it_did_not_start_alone(self):
+        z = FakeZoom()
+        z.state = "true"
+        z.end()
+        self.assertEqual(z.state, "true")
+
+    def test_shortcut_is_sent_only_where_the_setting_is_out_of_reach(self):
+        class Keys:
+            def __init__(self): self.sent = []
+            def tap(self, combo): self.sent.append(combo)
+
+        driver = mm.Driver.__new__(mm.Driver)
+        local, other = Keys(), Keys()
+        driver.keys, driver.local, driver.zoom = local, (None, local), FakeZoom()
+        driver._act("test", "super+alt+8")
+        self.assertEqual((local.sent, driver.zoom.on), ([], True))
+        driver.zoom._gsettings = lambda *a: None    # not GNOME
+        driver._act("test", "super+alt+8")
+        self.assertEqual(local.sent, ["super+alt+8"])
+        driver.keys, driver.zoom = other, FakeZoom()   # controlling another device
+        driver._act("test", "super+alt+8")
+        self.assertEqual((other.sent, driver.zoom.on), (["super+alt+8"], False))
 
 
 class OutputTest(unittest.TestCase):
