@@ -50,7 +50,9 @@ CSS = """
 .mm-empty { background: none; border: 2px dashed alpha(currentColor, .22); }
 .mm-tile:drop(active) { border-color: @accent_bg_color; background: alpha(@accent_bg_color, .12); }
 """
-SIDES = {"left": "kiri", "right": "kanan"}
+SIDES = {"left": "kiri", "right": "kanan", "top": "atas", "bottom": "bawah"}
+CELLS = {"top": (1, 0), "left": (0, 1), "right": (2, 1), "bottom": (1, 2)}   # around this computer
+TILE_HEIGHT = 104
 
 
 def text_button(label, callback, *classes):
@@ -84,7 +86,7 @@ def own_fingerprint():
 
 
 def dock_side():
-    """The side GNOME's dock always covers, where the edge can't be felt."""
+    """The side where GNOME's dock always is, or None."""
     source = Gio.SettingsSchemaSource.get_default()
     name = "org.gnome.shell.extensions.dash-to-dock"
     if not source or not source.lookup(name, True):
@@ -92,7 +94,8 @@ def dock_side():
     dock = Gio.Settings.new(name)
     if not dock.get_boolean("dock-fixed") or not dock.get_boolean("extend-height"):
         return None
-    return {"LEFT": "left", "RIGHT": "right"}.get(dock.get_string("dock-position"))
+    side = dock.get_string("dock-position").lower()
+    return side if side in SIDES else None
 
 
 class RemotePage(Adw.PreferencesPage):
@@ -114,7 +117,7 @@ class RemotePage(Adw.PreferencesPage):
 
         layout = Adw.PreferencesGroup(title="Susunan layar")
         self.layout = layout
-        self.desk = Gtk.Box(spacing=12, homogeneous=True, margin_top=6)
+        self.desk = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True, margin_top=6)
         layout.add(self.desk)
         self.hint = text_label("", "dim-label", "caption")
         self.hint.set_margin_top(10)
@@ -221,15 +224,15 @@ class RemotePage(Adw.PreferencesPage):
         while child := self.desk.get_first_child():
             self.desk.remove(child)
         placed = {p["side"]: p for p in targets if p.get("side")}
-        self.desk.append(self.tile("left", placed.get("left")))
+        for side, cell in CELLS.items():
+            self.desk.attach(self.tile(side, placed.get(side)), *cell, 1, 1)
         me = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.FILL)
         for name in ("mm-tile", "mm-self"):
             me.add_css_class(name)
-        me.set_size_request(-1, 118)
+        me.set_size_request(-1, TILE_HEIGHT)
         me.append(Gtk.Image(icon_name="video-display-symbolic", pixel_size=32, vexpand=True))
         me.append(text_label("Komputer ini", "heading"))
-        self.desk.append(me)
-        self.desk.append(self.tile("right", placed.get("right")))
+        self.desk.attach(me, 1, 1, 1, 1)
         self.layout.set_visible(bool(targets))
         self.hint.set_label(self.hint_text(placed))
 
@@ -267,22 +270,23 @@ class RemotePage(Adw.PreferencesPage):
     def hint_text(self, placed):
         if "edges" not in (self.status or {}):
             return "Driver mouse tidak berjalan, atau perlu dimulai ulang setelah pembaruan."
-        for side in placed:
-            if side == self.dock:
-                return (f"Dock menutupi tepi {SIDES[side]}, jadi kursor tidak bisa menembusnya. Pindahkan perangkat "
-                        "ke sisi lain, atau aktifkan sembunyi otomatis untuk dock.")
         if not placed:
             return "Klik salah satu sisi untuk meletakkan perangkat di sana."
         if not self.status.get("edges"):
             return "Tepi layar belum aktif. Tunggu sebentar, atau tekan “Kontrol” di bawah."
-        sides = " atau ".join(SIDES[s] for s in sorted(placed))
-        return f"Dorong kursor ke tepi {sides} layar untuk pindah. Dorong balik dari sana untuk kembali."
+        *names, last = [name for side, name in SIDES.items() if side in placed]
+        sides = f"{', '.join(names)} atau {last}" if names else last
+        text = f"Dorong kursor ke tepi {sides} layar untuk pindah. Dorong balik dari sana untuk kembali."
+        if self.dock in placed:
+            text += (f" Kalau dock di tepi {SIDES[self.dock]} menghalangi, pindahkan perangkat ke sisi lain atau "
+                     "aktifkan sembunyi otomatis untuk dock.")
+        return text
 
     def tile(self, side, peer):
         button = Gtk.MenuButton(has_frame=False)
         button.add_css_class("mm-slot")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        box.set_size_request(-1, 118)
+        box.set_size_request(-1, TILE_HEIGHT)
         if peer:
             text, active = self.presence(peer)
             box.append(Gtk.Image(icon_name="computer-symbolic", pixel_size=28, vexpand=True))
@@ -326,9 +330,10 @@ class RemotePage(Adw.PreferencesPage):
 
         if peer:
             fp = peer["fingerprint"]
-            other = "left" if side == "right" else "right"
             item("Kembali ke sini" if active else "Kontrol sekarang", lambda: self.command("local" if active else fp))
-            item(f"Pindahkan ke {SIDES[other]}", lambda: self.place(fp, other))
+            for other, name in SIDES.items():
+                if other != side:
+                    item(f"Pindahkan ke {name}", lambda other=other: self.place(fp, other))
             item("Lepaskan dari sisi ini", lambda: self.place(fp, None))
         else:
             for p in self.store.role("target"):
@@ -463,7 +468,7 @@ class RemotePage(Adw.PreferencesPage):
             return GLib.SOURCE_REMOVE
         self.address.set_text("")
         taken = {p.get("side") for p in self.store.role("target")}
-        order = sorted(("right", "left"), key=lambda s: s == self.dock)
+        order = sorted(("right", "left", "top", "bottom"), key=lambda s: s == self.dock)
         side = next((s for s in order if s not in taken), None)
         if side:
             self.place(peer["fingerprint"], side)
