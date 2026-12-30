@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Tells the driver when the pointer is at the left or right end of the desktop.
+"""Tells the driver when the pointer is at an outer edge of the desktop.
 
-    magicmouse_edge.py left right
+    magicmouse_edge.py left right top bottom
 
-Prints "in <side> <position>" (0 = top, 1 = bottom), "out <side>" and once
+Prints "in <side> <position>" (along the edge: 0 = top or left, 1 = bottom or
+right), "out <side>" and once
 "size <width> <height>". Wayland doesn't tell programs where the pointer is,
 so this puts an invisible one-pixel strip on the outer edge of the screens,
 through XWayland, and waits for the pointer to enter it. It is a separate
 process because Xlib ends the whole program when the X server goes away.
 
-GNOME's own panels are above every window: where a dock covers the edge, the
-strip doesn't see the pointer.
+On GNOME 46 the strips are above the top bar and the dock, so the pointer is
+seen there too; a click on that outermost pixel doesn't reach them.
 """
 
 import ctypes as C
@@ -63,6 +64,9 @@ def bounds(monitors):
 
 def strips(monitors, side):
     """One-pixel rectangles on the monitors' edges that lead off the desktop."""
+    if side in ("top", "bottom"):   # the same with x and y swapped
+        flipped = [(y, x, h, w) for x, y, w, h in monitors]
+        return [(x, y, w, h) for y, x, h, w in strips(flipped, "left" if side == "top" else "right")]
     out = []
     for x, y, w, h in monitors:
         edge = x if side == "left" else x + w
@@ -74,6 +78,12 @@ def strips(monitors, side):
                         for part in ((a, min(b, oy)), (max(a, oy + oh), b)) if part[0] < part[1]]
         out += [(edge if side == "left" else edge - 1, a, 1, b - a) for a, b in free]
     return out
+
+
+def along(monitors, side, x, y):
+    """How far along that side of the desktop (x, y) is, 0..1."""
+    left, top, width, height = bounds(monitors)
+    return round((x - left) / width if side in ("top", "bottom") else (y - top) / height, 4)
 
 
 def session_env():
@@ -170,8 +180,8 @@ class Edges:
                 self.x.XNextEvent(self.display, C.byref(event))
                 side = self.windows.get(event.crossing.window)
                 if side and event.type in (ENTER, MOTION):
-                    _x, top, _w, height = bounds(self.monitors)
-                    print("in", side, round((event.crossing.y_root - top) / height, 4), flush=True)
+                    at = along(self.monitors, side, event.crossing.x_root, event.crossing.y_root)
+                    print("in", side, at, flush=True)
                 elif side and event.type == LEAVE:
                     print("out", side, flush=True)
             select.select([fd], [], [], max(0.0, next_layout - time.monotonic()))
@@ -181,8 +191,8 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["size"]:
         Edges([]).layout()
         sys.exit()
-    if not sys.argv[1:] or set(sys.argv[1:]) - {"left", "right"}:
-        sys.exit("usage: magicmouse_edge.py left|right ...")
+    if not sys.argv[1:] or set(sys.argv[1:]) - {"left", "right", "top", "bottom"}:
+        sys.exit("usage: magicmouse_edge.py left|right|top|bottom ...")
     try:
         Edges(sys.argv[1:]).run()
     except (KeyboardInterrupt, BrokenPipeError):

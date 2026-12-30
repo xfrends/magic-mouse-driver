@@ -14,7 +14,7 @@ Pointer motion and buttons are forwarded untouched. Pure stdlib, no root
 needed as long as the user may read /dev/input/event* and write /dev/uinput.
 """
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 
 import argparse
 import errno
@@ -986,8 +986,8 @@ class Driver:
                     out.emit(EV_REL, code, value)
                     self.zoom.used = time.monotonic()
                     engine.pointer_motion(value)
-                    if code == REL_X and self.remote and not self.buttons:
-                        if self.remote.push(value):   # over the edge, to another device
+                    if self.remote and not self.buttons:
+                        if self.remote.push(*((value, 0) if code == REL_X else (0, value))):   # over the edge, to another device
                             out = self.out
                 elif code == REL_WHEEL_HI_RES:  # kernel's own scroll: replaced by ours
                     self.stats[2] += value

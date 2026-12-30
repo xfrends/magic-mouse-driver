@@ -53,6 +53,7 @@ class ProtocolTest(unittest.TestCase):
     def test_hello(self):
         (kind, info), = net.Parser().feed(net.encode(net.HELLO))
         self.assertEqual(kind, net.HELLO)
+        self.assertIs(info["vertical"], True)
         self.assertEqual(info["platform"], net.PLATFORM)
 
     def test_bad_frames(self):
@@ -331,6 +332,14 @@ class CursorTest(unittest.TestCase):
         self.assertFalse(c.move(-2000, 0))      # reaching the edge fast...
         self.assertFalse(c.move(-2000, 0))
         self.assertTrue(any(c.move(-40, 0) for _ in range(3)))   # ...and pushing on
+
+    def test_top_and_bottom_lead_back_too(self):
+        self.assertEqual(self.cursor(net.TOP, 1.0).absolute(), (65535, 0))
+        self.assertEqual(self.cursor(net.BOTTOM, 0.0).absolute(), (0, 65535))
+        for side, dy in ((net.TOP, -40), (net.BOTTOM, 40)):
+            c = self.cursor(side)
+            self.assertFalse(any(c.move(500, 0) for _ in range(20)))
+            self.assertTrue(any(c.move(0, dy) for _ in range(4)))
 
     def test_other_edges_do_not_lead_back(self):
         c = self.cursor(net.LEFT)

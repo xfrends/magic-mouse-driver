@@ -194,9 +194,9 @@ bisa Linux atau Windows.
 
 **3. Berpindah**
 
-- Di **Susunan layar**, letakkan komputer itu di kiri atau kanan (klik atau
-  seret). Dorong kursor ke tepi itu untuk pindah, dan dorong balik dari sana
-  untuk kembali. Kursor tidak pindah selama tombol mouse ditahan.
+- Di **Susunan layar**, letakkan tiap komputer di kiri, kanan, atas atau bawah
+  (klik atau seret), satu komputer per sisi. Dorong kursor ke tepi itu untuk
+  pindah, dan dorong balik dari sana untuk kembali. Kursor tidak pindah selama tombol mouse ditahan.
 - **Ctrl+Alt+Shift+Esc selalu kembali ke komputer utama**, kalau akses keyboard
   diizinkan. Koneksi yang putus atau tidak menjawab selama 3 detik juga
   mengembalikan kontrol.
@@ -206,7 +206,8 @@ bisa Linux atau Windows.
 
 Dari source: `sudo apt install python3-cryptography`, lalu `./install.sh` di
 kedua komputer. Setelah memperbarui, perbarui juga di komputer satunya; versi
-0.4 tidak bisa terhubung dengan versi sebelumnya.
+0.4 tidak bisa terhubung dengan versi sebelumnya, dan tepi atas dan bawah butuh
+versi 0.5 di keduanya.
 
 ### Keamanan
 
@@ -232,8 +233,10 @@ kedua komputer. Setelah memperbarui, perbarui juga di komputer satunya; versi
 
 - Windows: jendela yang berjalan sebagai administrator dan layar UAC tidak bisa
   dikontrol. Untuk natural scrolling, nyalakan **Balik arah scroll**.
-- Tepi layar butuh XWayland (bawaan GNOME). Dock yang selalu tampil di sisi itu
-  menutupi tepinya; pakai sisi lain atau sembunyi otomatis.
+- Tepi layar butuh XWayland (bawaan GNOME). Kalau dock yang selalu
+  tampil menghalangi tepi itu, pakai sisi lain atau sembunyi otomatis.
+- Tepi yang ditempati perangkat menangkap kursor di piksel terluarnya. Di tepi
+  atas, klik top bar sedikit di bawah ujung layar.
 - Tidak ada berbagi clipboard.
 
 ## Troubleshooting

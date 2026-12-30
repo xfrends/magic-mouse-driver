@@ -40,8 +40,13 @@ DEAD_AFTER = 3.0       # s without traffic before a connection counts as lost
 PAIR_WINDOW = 120.0    # s to answer the pairing question
 PAIR_COOLDOWN = 5.0    # s between pairing questions, so nobody can flood the screen
 DISCOVER = b"magic-mouse-discover 2"
-LEFT, RIGHT, NOWHERE = 0, 1, 2   # sides of a desktop
+LEFT, RIGHT, NOWHERE, TOP, BOTTOM = range(5)   # sides of a desktop
 PLATFORM = "windows" if sys.platform == "win32" else "linux"
+
+
+def outward(side, dx, dy):
+    """How far a movement goes out through that side; None for NOWHERE."""
+    return {LEFT: -dx, RIGHT: dx, TOP: -dy, BOTTOM: dy}.get(side)
 
 
 def config_dir():
@@ -100,7 +105,8 @@ _PAYLOAD = {
     PING: struct.Struct("!"),
     PONG: struct.Struct("!"),
     # The pointer comes in: side that leads back to the controller, whether it
-    # comes in through that side (else: start in the middle), height 0..65535.
+    # comes in through that side (else: start in the middle), and how far along
+    # that side, from the top or left, 0..65535.
     ENTER: struct.Struct("!BBH"),
     LEAVE: struct.Struct("!"),      # it was pushed out through that side again
 }
@@ -114,7 +120,8 @@ def _clamp(v):
 
 def encode(kind, *values):
     if kind == HELLO:
-        payload = json.dumps({"v": PROTOCOL, "name": device_name(), "platform": PLATFORM}).encode()
+        payload = json.dumps({"v": PROTOCOL, "name": device_name(), "platform": PLATFORM,
+                              "vertical": True}).encode()   # knows TOP and BOTTOM (0.4 doesn't)
     else:
         if kind in (MOTION, WHEEL):
             values = map(_clamp, values)
@@ -149,7 +156,8 @@ class Parser:
                 info = json.loads(payload)
                 if info["v"] != PROTOCOL:
                     raise ProtocolError("versi Magic Mouse berbeda, perbarui di kedua perangkat")
-                return HELLO, {"name": clean_name(info["name"]), "platform": str(info["platform"])}
+                return HELLO, {"name": clean_name(info["name"]), "platform": str(info["platform"]),
+                               "vertical": info.get("vertical") is True}
             except (ValueError, KeyError, TypeError) as e:
                 raise ProtocolError("bad hello") from e
         spec = _PAYLOAD.get(kind)
@@ -158,7 +166,7 @@ class Parser:
         values = spec.unpack(payload)
         if kind in (BUTTON, KEY) and values[1] > 2:
             raise ProtocolError("bad key value")
-        if kind == ENTER and values[0] > NOWHERE:
+        if kind == ENTER and values[0] > BOTTOM:
             raise ProtocolError("bad side")
         return (kind, *values)
 
@@ -646,8 +654,9 @@ class Receiver:
     """Accepts paired controllers and feeds their input to an injector.
 
     The injector has motion(dx, dy), button(code, value), wheel(v, h),
-    key(code, value), release_all() and enter(side, at_edge, height). motion
-    returns True when the pointer is pushed out through that side. Only the newest connection is active.
+    key(code, value), release_all() and enter(side, at_edge, along). motion
+    returns True when the pointer is pushed out through that side. Only the
+    newest connection is active.
     """
 
     def __init__(self, identity, store, injector, port=PORT, bind="", on_status=None):

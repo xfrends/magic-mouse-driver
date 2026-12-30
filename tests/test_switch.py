@@ -96,11 +96,12 @@ class SwitchTest(unittest.TestCase):
         self.sw.reload()
         self.sw.service(set())
 
-    def shove(self, direction):
-        return any(self.sw.push(30 * direction) for _ in range(4))
+    def shove(self, dx, dy=0):
+        return any(self.sw.push(30 * dx, 30 * dy) for _ in range(4))
 
-    def connect(self, platform="linux"):
-        self.links[-1].on_event(self.links[-1], "connected", {"name": "x", "platform": platform})
+    def connect(self, platform="linux", vertical=True):
+        self.links[-1].on_event(self.links[-1], "connected",
+                                {"name": "x", "platform": platform, "vertical": vertical})
         self.sw.service(set())
 
     def go(self, platform="linux"):
@@ -210,11 +211,11 @@ class SwitchTest(unittest.TestCase):
     def test_edge_needs_a_push(self):
         self.place(a="right")
         self.assertEqual(self.watchers[0].sides, ["right"])
-        self.assertFalse(any(self.sw.push(50) for _ in range(9)))   # not at the edge
+        self.assertFalse(any(self.sw.push(50, 0) for _ in range(9)))   # not at the edge
         self.watchers[0].at = ("right", 0.25)
-        self.assertFalse(self.sw.push(5000))             # one fast movement isn't a push
-        self.assertFalse(self.sw.push(-1))               # moved away: starts over
-        self.assertFalse(self.sw.push(5000))
+        self.assertFalse(self.sw.push(5000, 0))          # one fast movement isn't a push
+        self.assertFalse(self.sw.push(-1, 0))            # moved away: starts over
+        self.assertFalse(self.sw.push(5000, 0))
         self.assertTrue(self.shove(1))
         self.connect()
         self.assertEqual(self.links[0].sent, [(net.ENTER, net.LEFT, 1, round(0.25 * 65535))])
@@ -231,6 +232,45 @@ class SwitchTest(unittest.TestCase):
         self.assertLocal()
         self.assertEqual(self.sw.error, "")
         self.assertFalse(self.shove(1))              # moving inward doesn't cross
+
+    def test_every_side_leads_to_its_own_device(self):
+        self.make("a", "b", "c", "d")
+        self.place(a="left", b="right", c="top", d="bottom")
+        watcher = self.watchers[-1]
+        self.assertEqual(watcher.sides, ["bottom", "left", "right", "top"])
+        for side, push, name, back in (("left", (-1, 0), "a", net.RIGHT), ("right", (1, 0), "b", net.LEFT),
+                                       ("top", (0, -1), "c", net.BOTTOM), ("bottom", (0, 1), "d", net.TOP)):
+            watcher.at = (side, 0.5)
+            self.assertFalse(self.shove(-push[0], -push[1]), side)   # inward
+            self.assertFalse(self.shove(push[1], push[0]), side)     # along the edge
+            self.assertTrue(self.shove(*push), side)
+            self.assertEqual(self.sw.peer["name"], name)
+            self.connect()
+            self.assertEqual(self.links[-1].sent[0], (net.ENTER, back, 1, round(0.5 * 65535)))
+            self.links[-1].on_event(self.links[-1], "leave", None)
+            self.sw.service(set())
+            self.assertLocal()
+
+    def test_a_corner_does_not_add_up_two_pushes(self):
+        self.place(a="right", b="bottom")
+        self.watchers[-1].at = ("right", 1.0)
+        self.assertFalse(any(self.sw.push(25, 0) for _ in range(3)))
+        self.watchers[-1].at = ("bottom", 1.0)
+        self.assertFalse(self.sw.push(0, 25))
+        self.assertTrue(self.shove(0, 1))
+        self.assertEqual(self.sw.peer["name"], "b")
+
+    def test_old_version_can_not_be_above_or_below(self):
+        self.place(a="top")
+        self.watchers[-1].at = ("top", 0.5)
+        self.assertTrue(self.shove(0, -1))
+        self.connect(vertical=False)
+        self.assertEqual((self.sw.state, self.outputs), ("local", []))
+        self.assertIn("perbarui", self.notes[0])
+        self.sw.action("a")                          # without the edge it still works
+        self.connect(vertical=False)
+        self.assertEqual(self.sw.state, "remote")
+        self.assertEqual(self.links[-1].sent[0], (net.ENTER, net.NOWHERE, 0, 0))
 
     def test_edge_rests_after_a_failure(self):
         self.place(a="right")
@@ -318,7 +358,15 @@ class EdgeTest(unittest.TestCase):
         self.assertEqual(edge.strips([one], "left"), [(0, 0, 1, 50)])
         self.assertEqual(edge.strips([one, two], "right"), [(99, 0, 1, 20), (179, 20, 1, 50)])
         self.assertEqual(edge.strips([one, two], "left"), [(0, 0, 1, 50), (100, 50, 1, 20)])
+        self.assertEqual(edge.strips([one, two], "top"), [(0, 0, 100, 1), (100, 20, 80, 1)])
+        self.assertEqual(edge.strips([(0, 0, 100, 50), (20, 50, 60, 30)], "bottom"),
+                         [(0, 49, 20, 1), (80, 49, 20, 1), (20, 79, 60, 1)])
         self.assertEqual(edge.bounds([one, two]), (0, 0, 180, 70))
+
+    def test_position_along_an_edge(self):
+        screens = [(0, 0, 100, 50), (100, 0, 100, 50)]
+        self.assertEqual(edge.along(screens, "top", 150, 0), 0.75)
+        self.assertEqual(edge.along(screens, "left", 0, 25), 0.5)
 
 
 class WindowsKeysTest(unittest.TestCase):

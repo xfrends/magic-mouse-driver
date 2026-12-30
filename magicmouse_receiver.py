@@ -29,9 +29,17 @@ log = logging.getLogger("magic-mouse-driver")
 BUTTONS = (0x110, 0x111, 0x112, 0x113, 0x114)   # left right middle side extra
 
 
-def outward(side, dx):
-    """How far dx goes out through the side that leads back, if there is one."""
-    return {net.LEFT: -dx, net.RIGHT: dx}.get(side)
+def touches(side, x, y, width, height):
+    """Whether (x, y) is at that side of a desktop of this size."""
+    return {net.LEFT: x <= 0, net.RIGHT: x >= width - 1,
+            net.TOP: y <= 0, net.BOTTOM: y >= height - 1}.get(side, False)
+
+
+def entrance(side, along, width, height):
+    """The point on that side, along = 0..1 from its top or left end."""
+    right, bottom = width - 1.0, height - 1.0
+    return {net.LEFT: (0.0, along * bottom), net.RIGHT: (right, along * bottom),
+            net.TOP: (along * right, 0.0), net.BOTTOM: (along * right, bottom)}[side]
 
 
 # --- Linux: uinput -------------------------------------------------------------
@@ -45,11 +53,10 @@ class Cursor:
         self.side, self.push = net.NOWHERE, net.Push()
         self.last = 0.0
 
-    def enter(self, side, at_edge, height):
+    def enter(self, side, at_edge, along):
         self.side, self.push = side, net.Push()
         if at_edge and side != net.NOWHERE:
-            self.x = 0.0 if side == net.LEFT else self.width - 1.0
-            self.y = height * (self.height - 1)
+            self.x, self.y = entrance(side, along, self.width, self.height)
         else:
             self.x, self.y = self.width / 2, self.height / 2
 
@@ -58,13 +65,13 @@ class Cursor:
         now = self.clock()
         elapsed = min(max(now - self.last, 0.008), 0.05)
         self.last = now
-        at_side = self.x <= 0 if self.side == net.LEFT else self.x >= self.width - 1
+        at_side = touches(self.side, self.x, self.y, self.width, self.height)
         # Slow movement is precise, fast movement goes further.
         speed = math.hypot(dx, dy) / elapsed / 1000.0   # counts per ms
         gain = min(0.5 + speed, 1.0) if speed < 0.5 else min(1.0 + (speed - 0.5) * 0.5, 2.5)
         self.x = min(max(self.x + dx * gain, 0.0), self.width - 1.0)
         self.y = min(max(self.y + dy * gain, 0.0), self.height - 1.0)
-        return self.push.add(outward(self.side, dx) if at_side else None)
+        return self.push.add(net.outward(self.side, dx, dy) if at_side else None)
 
     def absolute(self):
         return (round(self.x / (self.width - 1) * 65535), round(self.y / (self.height - 1) * 65535))
@@ -86,7 +93,7 @@ class LinuxInjector:
         import magicmouse_edge
         self.size = magicmouse_edge.desktop_size()
 
-    def enter(self, side, at_edge, height):
+    def enter(self, side, at_edge, along):
         if self.size:   # don't make the pointer wait; a changed screen counts next time
             size = self.size
             threading.Thread(target=self._measure, daemon=True).start()
@@ -95,7 +102,7 @@ class LinuxInjector:
             size = self.size
         self.cursor = Cursor(*size) if size else None
         if self.cursor:
-            self.cursor.enter(side, at_edge, height)
+            self.cursor.enter(side, at_edge, along)
             self.pointer.place(*self.cursor.absolute())
 
     def motion(self, dx, dy):
@@ -210,20 +217,21 @@ class WindowsInjector:
         """(left, top, width, height) of all monitors together."""
         return [self._user32.GetSystemMetrics(i) for i in (76, 77, 78, 79)]
 
-    def enter(self, side, at_edge, height):
+    def enter(self, side, at_edge, along):
         self.side, self.push = side, net.Push()
         left, top, w, h = self._screen()
         if at_edge and side != net.NOWHERE:
-            self._user32.SetCursorPos(left if side == net.LEFT else left + w - 1, top + int(height * (h - 1)))
+            x, y = entrance(side, along, w, h)
+            self._user32.SetCursorPos(left + int(x), top + int(y))
 
     def motion(self, dx, dy):
         import ctypes
         point = self._point()
         known = self._user32.GetCursorPos(ctypes.byref(point))
         self._mouse(MOUSEEVENTF_MOVE, dx, dy)
-        left, _top, w, _h = self._screen()
-        at_side = known and (point.x <= left if self.side == net.LEFT else point.x >= left + w - 1)
-        return self.push.add(outward(self.side, dx) if at_side else None)
+        left, top, w, h = self._screen()
+        at_side = known and touches(self.side, point.x - left, point.y - top, w, h)
+        return self.push.add(net.outward(self.side, dx, dy) if at_side else None)
 
     def button(self, code, value):
         if code in WIN_BUTTONS:

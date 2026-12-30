@@ -29,6 +29,9 @@ log = logging.getLogger("magic-mouse-driver")
 ARM_TIMEOUT = 3.0
 EDGE_RETRY = 5.0        # s between attempts to start the edge helper
 AFTER_FAILURE = 3.0     # s the edge stays closed after a device couldn't be reached
+SIDES = {"left": net.LEFT, "right": net.RIGHT, "top": net.TOP, "bottom": net.BOTTOM}
+# A device placed at our right is entered through its left side, and so on.
+BACK = {"left": net.RIGHT, "right": net.LEFT, "top": net.BOTTOM, "bottom": net.TOP}
 EMERGENCY = frozenset({29, 56, 42, 1})   # ctrl+alt+shift+esc, always back to this device
 _SAME_KEY = {97: 29, 100: 56, 54: 42, 126: 125}   # right-hand modifiers count as left
 VIRTUAL_VENDOR = 0x1209   # our own uinput devices
@@ -222,7 +225,7 @@ class EdgeWatcher:
 
     def __init__(self, sides):
         self.sides = sides
-        self.at = None   # (side, height) while the pointer is at a watched edge
+        self.at = None   # (side, how far along it) while the pointer is at a watched edge
         self.buffer = b""
         script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "magicmouse_edge.py")
         self.process = subprocess.Popen(
@@ -244,7 +247,7 @@ class EdgeWatcher:
             words = line.decode("ascii", "replace").split()
             if len(words) == 3 and words[0] == "in":
                 self.at = (words[1], float(words[2]))
-            elif words[:1] == ["out"]:
+            elif words[:1] == ["out"] and self.at and words[1:] == [self.at[0]]:
                 self.at = None
         return True
 
@@ -288,8 +291,10 @@ class RemoteSwitch:
         self.watch_at = 0.0      # when to try starting the watcher again
         self.closed_until = 0.0  # the edge doesn't react before this
         self.pushed = net.Push()
-        self.entry = None        # (side, height) if the pointer went over an edge
+        self.pushed_side = None
+        self.entry = None        # (side, how far along it) if the pointer went over an edge
         self.sides = {}
+        self.back = net.NOWHERE  # the side of the peer that leads back here
         self.reload()
         self.wake_r, self.wake_w = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
         self.listener = self._listen() if listen else None
@@ -358,7 +363,7 @@ class RemoteSwitch:
     # --- screen edges ---
     def reload(self):
         """Read again which devices are placed at which side."""
-        sides = {p["side"]: p["fingerprint"] for p in self.store.role("target") if p.get("side")}
+        sides = {p["side"]: p["fingerprint"] for p in self.store.role("target") if p.get("side") in SIDES}
         if set(sides) != set(self.sides) and self.watcher:
             self.watcher.close()
             self.watcher = None
@@ -376,14 +381,17 @@ class RemoteSwitch:
                 log.warning("screen edges are off: %s", e)
                 self.watch_at = self.clock() + EDGE_RETRY
 
-    def push(self, dx):
-        """Horizontal movement on this device, no button held. True if it
-        pushed the pointer over an edge, towards the device placed there."""
+    def push(self, dx, dy):
+        """Movement on this device, no button held. True if it pushed the
+        pointer over an edge, towards the device placed there."""
         at = self.watcher.at if self.watcher and self.state == "local" else None
         open_edge = at is not None and self.clock() >= self.closed_until
-        if not self.pushed.add((dx if at[0] == "right" else -dx) if open_edge else None):
+        side = at[0] if open_edge else None
+        if side != self.pushed_side:   # around a corner: every edge needs its own push
+            self.pushed, self.pushed_side = net.Push(), side
+        if not self.pushed.add(net.outward(SIDES.get(side), dx, dy)):
             return False
-        self.action(self.sides[at[0]], entry=at)
+        self.action(self.sides[side], entry=at)
         return True
 
     def close(self):
@@ -402,7 +410,7 @@ class RemoteSwitch:
     # --- switching ---
     def action(self, name, entry=None):
         """"next", "local", or the fingerprint of a target. entry: the
-        (side, height) where the pointer went over the edge."""
+        (side, how far along it) where the pointer went over the edge."""
         if name == "local":
             self._leave()
             return
@@ -452,6 +460,14 @@ class RemoteSwitch:
         elif kind == "leave" and self.state == "remote":
             self._leave()
         elif kind == "connected" and self.state == "connecting":
+            self.back = BACK.get(self.peer.get("side"), net.NOWHERE)
+            if self.back in (net.TOP, net.BOTTOM) and not detail.get("vertical"):
+                if self.entry:   # it couldn't lead the pointer back
+                    name = self.peer["name"]
+                    self._leave()
+                    self._fail(f"{name}: perbarui Magic Mouse di sana untuk memakai tepi atas dan bawah")
+                    return
+                self.back = net.NOWHERE
             self.peer = {**self.peer, "platform": detail["platform"]}
             self.state = "arming"
             self.arm_until = self.clock() + ARM_TIMEOUT
@@ -471,9 +487,7 @@ class RemoteSwitch:
         self.keys = NetworkKeyboard(self.link, self.peer["platform"])
         self.state = "remote"
         log.info("now controlling %s", self.peer["name"])
-        # A device placed at our right is entered through its left side.
-        back = {"right": net.LEFT, "left": net.RIGHT}.get(self.peer.get("side"), net.NOWHERE)
-        self.link.send(net.ENTER, back, 1 if self.entry else 0, round(self.entry[1] * 65535) if self.entry else 0)
+        self.link.send(net.ENTER, self.back, 1 if self.entry else 0, round(self.entry[1] * 65535) if self.entry else 0)
         self.set_output(NetworkMouse(self.link, self.peer.get("invert_scroll", False),
                                      self.peer.get("speed", 1.0)), self.keys)
 
