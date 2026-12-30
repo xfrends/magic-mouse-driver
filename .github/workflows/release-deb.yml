@@ -40,6 +40,26 @@ jobs:
             test ! -e /etc/udev/rules.d/71-magic-mouse-remote.rules
             if systemctl --global is-enabled magic-mouse-receiver.service; then exit 1; fi'
 
+      - name: Upgrade restarts only the running services
+        run: |
+          sudo apt-get install -y -qq ./dist/*.deb >/dev/null
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 50); do test -S "$XDG_RUNTIME_DIR/systemd/private" && break; sleep 0.2; done
+          # There is no mouse or uinput access here, so run something that stays up.
+          unit=magic-mouse-receiver.service
+          mkdir -p ~/.config/systemd/user/$unit.d
+          printf '[Service]\nExecStart=\nExecStart=/usr/bin/sleep infinity\n' > ~/.config/systemd/user/$unit.d/test.conf
+          systemctl --user daemon-reload
+          systemctl --user stop magic-mouse-driver.service
+          systemctl --user start $unit
+          before=$(systemctl --user show -P MainPID $unit)
+          sudo apt-get install -y -qq --reinstall ./dist/*.deb >/dev/null
+          after=$(systemctl --user show -P MainPID $unit)
+          echo "receiver: $before -> $after"
+          test "$before" != 0 && test "$after" != 0 && test "$before" != "$after"
+          test "$(systemctl --user is-active magic-mouse-driver.service)" = inactive
+
       - uses: actions/upload-artifact@v4
         with:
           name: deb

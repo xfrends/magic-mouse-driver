@@ -13,6 +13,20 @@ if [ "$1" = "configure" ]; then
     # Start the user service at every login, for every user.
     systemctl --global enable magic-mouse-driver.service >/dev/null 2>&1 || true
 
+    # On an upgrade, move running services to the new version. Those that are
+    # turned off stay off.
+    if [ -n "$2" ]; then
+        for dir in /run/user/*; do
+            [ -S "$dir/systemd/private" ] || continue
+            user="$(id -nu "$(basename "$dir")" 2>/dev/null)" || continue
+            for args in daemon-reload "try-restart magic-mouse-driver.service magic-mouse-receiver.service"; do
+                # shellcheck disable=SC2086
+                timeout 20 runuser -u "$user" -- env XDG_RUNTIME_DIR="$dir" systemctl --user $args || true
+            done
+        done
+        exit 0
+    fi
+
     cat <<'EOF'
 
 magic-mouse-driver is installed. It starts automatically at your next login,

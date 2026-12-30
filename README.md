@@ -40,6 +40,8 @@ Paket ini:
   logout**,
 - menambahkan aplikasi **Magic Mouse** ke menu aplikasi.
 
+Saat memperbarui, service yang sedang berjalan dimulai ulang otomatis.
+
 Butuh Ubuntu 24.04+ atau Debian 12+ (Python 3.11, libadwaita 1.2). Jika
 sebelumnya memasang dari source, jalankan `./uninstall.sh` dari folder itu dulu:
 unit di `~/.config/systemd/user` menimpa unit dari paket.
